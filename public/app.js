@@ -35,6 +35,41 @@ async function api(path, opts = {}) {
   return data;
 }
 
+/* ----------------------- read/seen sync across devices ----------------------- */
+// Local sets stay the source of truth for instant UI; the server merges ids from every device.
+const pending = { seen: new Set(), read: new Set() };
+let syncTimer;
+function queueSync(kind, id) {
+  pending[kind].add(id);
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(pushState, 2000);
+}
+function pushState(keepalive = false) {
+  clearTimeout(syncTimer);
+  const body = { seen: [...pending.seen].slice(0, 1500), read: [...pending.read].slice(0, 500) }; // server takes ≤2000 per call
+  if (!body.seen.length && !body.read.length) return;
+  body.seen.forEach((id) => pending.seen.delete(id)); body.read.forEach((id) => pending.read.delete(id));
+  fetch('/api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive })
+    .then((r) => { if (!r.ok) throw new Error(); if (pending.seen.size || pending.read.size) pushState(keepalive); })
+    .catch(() => { body.seen.forEach((id) => pending.seen.add(id)); body.read.forEach((id) => pending.read.add(id)); }); // retry later
+}
+async function pullState() {
+  try {
+    const { seen = [], read = [] } = await api('/api/state');
+    seen.forEach((id) => seenSet.add(id)); read.forEach((id) => readSet.add(id));
+    saveSeen(); saveRead();
+    // Push anything this device knew that the server didn't (e.g. from before sync existed).
+    const server = new Set([...seen, ...read]);
+    for (const id of seenSet) if (!server.has(id)) pending.seen.add(id);
+    for (const id of readSet) if (!server.has(id)) pending.read.add(id);
+    pushState();
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') pushState(true); // flush before the app is backgrounded
+  else if (state.config) pullState();                         // pick up what other devices saw
+});
+
 /* ------------------------------ login ------------------------------ */
 function showLogin() {
   if ($('#login')) return;
@@ -62,9 +97,27 @@ function showLogin() {
     }
   });
 }
-async function translate(texts, html = false) {
-  const { texts: out } = await api('/api/translate', { method: 'POST', body: JSON.stringify({ texts, html }) });
-  return out;
+// Translation goes out in small batches (a few in parallel) so every request finishes well inside
+// API Gateway's 30 s limit; onBatch lets callers show results as soon as each batch lands.
+const TR_BATCH = 40, TR_PARALLEL = 3;
+async function translate(texts, html = false, onBatch) {
+  const out = new Array(texts.length);
+  const batches = [];
+  for (let i = 0; i < texts.length; i += TR_BATCH) batches.push(i);
+  let failure;
+  await Promise.all(Array.from({ length: Math.min(TR_PARALLEL, batches.length) }, async () => {
+    while (batches.length) {
+      const start = batches.shift();
+      const part = texts.slice(start, start + TR_BATCH);
+      try {
+        const { texts: res } = await api('/api/translate', { method: 'POST', body: JSON.stringify({ texts: part, html }) });
+        res.forEach((t, j) => (out[start + j] = t));
+        onBatch?.(part, res);
+      } catch (e) { failure = e; }
+    }
+  }));
+  if (failure && out.every((t) => t === undefined)) throw failure;
+  return out.map((t, i) => t ?? texts[i]); // a failed batch falls back to the original text
 }
 
 /* ----------------------------- utilities ----------------------------- */
@@ -393,7 +446,7 @@ const seenObserver = new IntersectionObserver((entries) => {
       if (!seenTimers.has(id)) {
         seenTimers.set(id, setTimeout(() => {
           seenTimers.delete(id);
-          seenSet.add(id); saveSeen();
+          seenSet.add(id); saveSeen(); queueSync('seen', id);
           seenObserver.unobserve(e.target);
         }, 1000));
       }
@@ -435,19 +488,25 @@ async function translateCategory(catId) {
   const texts = [...new Set(items.flatMap((it) => [it.title, it.summary]).filter((t) => t && !state.tr.has(t)))];
   if (!texts.length) return;
   state.translating.add(catId);
-  try {
-    const out = await translate(texts);
-    texts.forEach((t, i) => state.tr.set(t, out[i]));
-    // Swap text in place, keeping scroll position and images.
-    const page = pages.find((p) => p.dataset.cat === catId);
+  // Swap text in place as each batch arrives, keeping scroll position and images.
+  const page = pages.find((p) => p.dataset.cat === catId);
+  const updateCards = () => {
     for (const it of items) {
+      if (!state.tr.has(it.title) || (it.summary && !state.tr.has(it.summary))) continue;
       const card = page?.querySelector(`[data-id="${it.id}"]`);
-      if (!card) continue;
+      if (!card || $('.badge', card)) continue;
       const t = $('.t', card), sm = $('.s', card);
       if (t) { t.textContent = shown(it.title, it); t.classList.add('swap'); }
       if (sm) { sm.textContent = shown(it.summary, it); sm.classList.add('swap'); }
-      if (!$('.badge', card)) $('.meta', card).insertAdjacentHTML('beforeend', `<span class="badge">${GLOBE}EN</span>`);
+      $('.meta', card).insertAdjacentHTML('beforeend', `<span class="badge">${GLOBE}EN</span>`);
     }
+  };
+  try {
+    // Visible-first order: the list is newest-first, so earlier texts are the ones on screen.
+    await translate(texts, false, (part, res) => {
+      part.forEach((t, i) => state.tr.set(t, res[i]));
+      updateCards();
+    });
   } catch (e) {
     toast(`Translation failed: ${e.message}`);
   } finally {
@@ -473,7 +532,7 @@ let current = null;
 
 function openReader(item, card) {
   current = { item, mode: wantsTr(item) ? 'en' : 'orig', translated: null };
-  readSet.add(item.id); saveRead();
+  readSet.add(item.id); saveRead(); queueSync('read', item.id);
   card?.classList.add('read');
   $('#openBtn').href = item.link || '#';
   $('#readerScroll').scrollTop = 0;
@@ -606,7 +665,7 @@ function renderSheet() {
   const body = $('#sheetBody');
   body.innerHTML = `
     ${trOn ? `<div class="hint">Toggle <b>EN</b> on a source to translate it to English (using ${esc(state.config.translation.model)}). Translations are cached.</div>`
-           : `<div class="hint">Translation is off — add <code>OPENAI_API_KEY=…</code> to env.txt and restart the server.</div>`}
+           : `<div class="hint">Translation is off — add <code>OPENAI_API_KEY=…</code> to .env and restart the server.</div>`}
     <form class="form" id="addForm">
       <h3>Add a source</h3>
       <input class="field" name="url" type="url" placeholder="https://example.com/feed.xml" required inputmode="url" autocomplete="off">
@@ -749,6 +808,7 @@ $('#today').textContent = new Date().toLocaleDateString(undefined, { weekday: 's
 (async () => {
   try {
     state.config = await api('/api/config');
+    await pullState(); // before first render, so other devices' seen/read already apply
     buildShell();
   } catch (e) {
     if (!$('#login')) pager.innerHTML = `<section class="page"><div class="empty"><div class="big">⚠️</div>Can't reach the server.<br>${esc(e.message)}</div></section>`;

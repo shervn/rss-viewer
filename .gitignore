@@ -3,3 +3,6 @@ data/
 env.txt
 .env
 *.opml
+.aws-build/
+.aws-sam/
+samconfig.toml

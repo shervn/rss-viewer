@@ -5,9 +5,14 @@
   "type": "module",
   "description": "Mobile-first RSS reader with category swiping and English translation",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "build:aws": "node scripts/build-lambda.mjs"
   },
   "dependencies": {
     "fast-xml-parser": "^5.0.0"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1190.0",
+    "@aws-sdk/lib-dynamodb": "^3.1190.0"
   }
 }

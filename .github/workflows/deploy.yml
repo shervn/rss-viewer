@@ -1,0 +1,90 @@
+# Deploys to AWS (Lambda + API Gateway + DynamoDB) on every push to main, or manually
+# (Actions → Deploy to AWS → Run workflow).
+#
+# Repository secrets (Settings → Secrets and variables → Actions), same names as in .env:
+#   required: OPENAI_API_KEY, AWS_ROLE_ARN, AWS_REGION
+#   (AWS_ROLE_ARN is the role from aws/github-deploy-role.yaml; GitHub signs in with short-lived
+#    OIDC credentials, so no AWS access keys are stored.)
+#   optional: APP_PASSWORD (login; empty = no login), OPENAI_MODEL, STACK_NAME (default rss-reader),
+#             DOMAIN_NAME + HOSTED_ZONE_ID (custom domain such as rss.shervn.com via Route 53)
+name: Deploy to AWS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: deploy-aws # never run two deploys of the stack at once
+
+permissions:
+  id-token: write # lets the job request an OIDC token for AWS
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+      STACK_NAME: ${{ secrets.STACK_NAME }}
+      DOMAIN_NAME: ${{ secrets.DOMAIN_NAME }}
+      HOSTED_ZONE_ID: ${{ secrets.HOSTED_ZONE_ID }}
+    steps:
+      - name: Check secrets
+        run: |
+          missing=""
+          for k in OPENAI_API_KEY AWS_ROLE_ARN AWS_REGION; do
+            [ -n "${!k}" ] || missing="$missing $k"
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing"; exit 1; fi
+          if [ -n "$APP_PASSWORD" ] && [ ${#APP_PASSWORD} -lt 8 ]; then echo "::error::APP_PASSWORD must be at least 8 characters"; exit 1; fi
+          if [ -z "$APP_PASSWORD" ]; then echo "::warning::No APP_PASSWORD set: anyone with the app URL can use it (and your OpenAI key)."; fi
+          # SAM parses Key=Value pairs itself; keep values free of whitespace and quotes.
+          if [ -n "$DOMAIN_NAME" ] && [ -z "$HOSTED_ZONE_ID" ]; then echo "::error::DOMAIN_NAME is set but HOSTED_ZONE_ID is missing"; exit 1; fi
+          for k in APP_PASSWORD OPENAI_API_KEY OPENAI_MODEL DOMAIN_NAME HOSTED_ZONE_ID; do
+            if printf '%s' "${!k}" | grep -q "[[:space:]\"']"; then echo "::error::$k must not contain spaces or quotes"; exit 1; fi
+          done
+
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+          role-session-name: rss-reader-deploy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+
+      - run: npm ci
+      - name: Build Lambda package
+        run: npm run build:aws
+
+      - name: Deploy
+        run: |
+          params=("OpenAIApiKey=$OPENAI_API_KEY")
+          if [ -n "$APP_PASSWORD" ]; then params+=("AppPassword=$APP_PASSWORD"); fi
+          if [ -n "$OPENAI_MODEL" ]; then params+=("OpenAIModel=$OPENAI_MODEL"); fi
+          if [ -n "$DOMAIN_NAME" ]; then params+=("DomainName=$DOMAIN_NAME" "HostedZoneId=$HOSTED_ZONE_ID"); fi
+          sam deploy \
+            --template-file template.yaml \
+            --stack-name "${STACK_NAME:-rss-reader}" \
+            --region "$AWS_REGION" \
+            --resolve-s3 \
+            --capabilities CAPABILITY_IAM \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides "${params[@]}"
+
+      - name: Show app URL
+        run: |
+          url=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME:-rss-reader}" --region "$AWS_REGION" \
+            --query "Stacks[0].Outputs[?OutputKey=='AppUrl'].OutputValue" --output text)
+          echo "App URL: $url"
+          echo "### 🚀 Deployed: $url" >> "$GITHUB_STEP_SUMMARY"

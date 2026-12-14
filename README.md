@@ -1,21 +1,34 @@
 # Reader
 
 A mobile-first RSS reader. Each category is its own page: swipe left/right on a phone, or use ← / → on desktop.
-Any source can be machine-translated to English with OpenAI's cheapest model tier.
+Articles from the last 24 hours, optional English translation per source (OpenAI's cheapest model tier),
+seen articles dimmed or hidden and synced across devices, and OPML import (AI-sorted) and export.
 
-## Run
+## Run locally
 
 ```sh
+cp .env.example .env   # then fill in OPENAI_API_KEY
 npm install
-npm start            # http://localhost:8787 (also reachable on your LAN / Tailscale IP)
+npm start              # http://localhost:8787
 ```
 
-On a phone, open the network URL and choose **Add to Home Screen** to install it as an app.
+Locally, data lives in `data/` as JSON files. If `APP_PASSWORD` is set, the local app asks for it too.
+
+## Deploy
+
+Serverless on AWS (Lambda + API Gateway + DynamoDB, optional custom domain), deployed by GitHub Actions. See [DEPLOY.md](DEPLOY.md).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `lib/app.js` | All app logic (feeds, translation, sources, login), platform-neutral |
+| `lib/storage-file.js` / `lib/storage-dynamo.js` | Storage: JSON files locally, DynamoDB on AWS |
+| `server.js` | Local entry point (`npm start`) |
+| `lambda.js` | AWS Lambda entry point |
+| `public/` | The web app (HTML/CSS/JS, PWA) |
+| `template.yaml`, `scripts/`, `.github/workflows/` | AWS deployment |
 
 ## Config
 
-- `.env`: `OPENAI_API_KEY`, `OPENAI_MODEL`, `PORT` (default 8787). An empty value means "not set"; the key can also live in `env.txt`.
-- Without `OPENAI_MODEL`, the server picks the newest `gpt-*-nano` model your key can access at startup.
-- On first run, sources are seeded from the `.opml` file in this folder into `data/feeds.json`.
-  Delete `data/feeds.json` to re-seed. You can also add, remove, or reorder sources and import/export OPML in the app (sliders icon).
-- Translations are cached in `data/translations.json`, so each headline is only paid for once.
+All settings are in `.env`; see `.env.example` for every option. If `OPENAI_MODEL` is empty, the newest `gpt-*-nano` model your key can use is picked at startup. Translations are cached for 48 hours, so each headline is only paid for once.

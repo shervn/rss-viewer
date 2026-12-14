@@ -1,0 +1,141 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Reader - serverless RSS reader (Lambda + API Gateway + DynamoDB, optional custom domain)
+
+Parameters:
+  AppPassword:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: Optional password for the login screen. Empty = no login (anyone with the URL can use the app).
+  OpenAIApiKey:
+    Type: String
+    NoEcho: true
+    Description: OpenAI API key used for translation.
+  OpenAIModel:
+    Type: String
+    Default: ''
+    Description: Optional, e.g. gpt-5.4-nano. Empty = newest cheap nano model.
+  DomainName:
+    Type: String
+    Default: ''
+    Description: Optional custom domain, e.g. rss.shervn.com. Needs HostedZoneId too.
+  HostedZoneId:
+    Type: String
+    Default: ''
+    Description: Route 53 hosted zone id of the parent domain (e.g. shervn.com), in this AWS account.
+
+Conditions:
+  HasDomain: !And
+    - !Not [!Equals [!Ref DomainName, '']]
+    - !Not [!Equals [!Ref HostedZoneId, '']]
+
+Resources:
+  # Sources, translation cache (48h TTL) and seen/read ids (3-day TTL) in one table.
+  # Provisioned 5/5 capacity stays inside DynamoDB's always-free tier (25 RCU / 25 WCU).
+  ReaderTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  # HTTP API in front of the function: gives the app an HTTPS URL and allows a custom domain.
+  ReaderApi:
+    Type: AWS::Serverless::HttpApi
+
+  ReaderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .aws-build/
+      Handler: lambda.handler
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 30 # API Gateway's own limit is 30 s; the app keeps requests well below it
+      Environment:
+        Variables:
+          DYNAMO_TABLE: !Ref ReaderTable
+          APP_PASSWORD: !Ref AppPassword
+          OPENAI_API_KEY: !Ref OpenAIApiKey
+          OPENAI_MODEL: !Ref OpenAIModel
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ReaderTable }
+      Events:
+        AllRequests: # $default route: every path and method goes to the function
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ReaderApi
+
+  # ---- Optional custom domain (only created when DomainName and HostedZoneId are set) ----
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: HasDomain
+    Properties:
+      DomainName: !Ref DomainName
+      ValidationMethod: DNS
+      DomainValidationOptions: # CloudFormation adds the validation record to the hosted zone itself
+        - DomainName: !Ref DomainName
+          HostedZoneId: !Ref HostedZoneId
+
+  CustomDomain:
+    Type: AWS::ApiGatewayV2::DomainName
+    Condition: HasDomain
+    Properties:
+      DomainName: !Ref DomainName
+      DomainNameConfigurations:
+        - CertificateArn: !Ref Certificate
+          EndpointType: REGIONAL
+          SecurityPolicy: TLS_1_2
+
+  CustomDomainMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    Condition: HasDomain
+    DependsOn: ReaderApiApiGatewayDefaultStage # stage created by SAM for ReaderApi
+    Properties:
+      ApiId: !Ref ReaderApi
+      DomainName: !Ref CustomDomain
+      Stage: $default
+
+  DnsRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt CustomDomain.RegionalDomainName
+        HostedZoneId: !GetAtt CustomDomain.RegionalHostedZoneId
+
+  DnsRecordIpv6:
+    Type: AWS::Route53::RecordSet
+    Condition: HasDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: AAAA
+      AliasTarget:
+        DNSName: !GetAtt CustomDomain.RegionalDomainName
+        HostedZoneId: !GetAtt CustomDomain.RegionalHostedZoneId
+
+Outputs:
+  AppUrl:
+    Description: Open this on your phone and "Add to Home Screen".
+    Value: !If
+      - HasDomain
+      - !Sub https://${DomainName}/
+      - !Sub https://${ReaderApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/
+  ApiUrl:
+    Description: Default API Gateway URL (always works, also when a custom domain is set).
+    Value: !Sub https://${ReaderApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/
+  TableName:
+    Value: !Ref ReaderTable
