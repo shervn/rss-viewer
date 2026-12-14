@@ -70,6 +70,58 @@ document.addEventListener('visibilitychange', () => {
   else if (state.config) pullState();                         // pick up what other devices saw
 });
 
+/* ------------------------------ 👍 / 👎 reactions ------------------------------ */
+// Stored server-side forever (with an article snapshot), so they can be used later.
+state.reactions = new Map(); // article id -> 'up' | 'down'
+const THUMB_UP = '<svg viewBox="0 0 24 24"><path d="M7 10v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3z"/><path d="M7 10l4.2-7.4a1.9 1.9 0 0 1 3.5 1.3L14 9h5.3a2 2 0 0 1 2 2.4l-1.5 7.5a2.5 2.5 0 0 1-2.4 2.1H7"/></svg>';
+const THUMB_DOWN = '<svg viewBox="0 0 24 24"><path d="M17 14V3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3z"/><path d="M17 14l-4.2 7.4a1.9 1.9 0 0 1-3.5-1.3L10 15H4.7a2 2 0 0 1-2-2.4l1.5-7.5A2.5 2.5 0 0 1 6.6 3H17"/></svg>';
+
+function reactHtml(id) {
+  const v = state.reactions.get(id);
+  const btn = (r, icon, label) =>
+    `<button data-r="${r}" class="${v === r ? 'on' : ''}" aria-pressed="${v === r}" aria-label="${label}" title="${label}">${icon}</button>`;
+  return `<div class="react" data-id="${id}">${btn('up', THUMB_UP, 'Like')}${btn('down', THUMB_DOWN, 'Dislike')}</div>`;
+}
+function syncReactionButtons(id) {
+  const v = state.reactions.get(id);
+  document.querySelectorAll(`.react[data-id="${id}"] button`).forEach((b) => {
+    b.classList.toggle('on', b.dataset.r === v);
+    b.setAttribute('aria-pressed', b.dataset.r === v);
+  });
+}
+function findItem(id) {
+  if (current?.item.id === id) return current.item;
+  for (const s of Object.values(state.cats)) { const it = s.items?.find((x) => x.id === id); if (it) return it; }
+}
+async function toggleReaction(item, r) {
+  if (!item) return;
+  const before = state.reactions.get(item.id);
+  const next = before === r ? null : r; // tap again to remove, tap the other to switch
+  next ? state.reactions.set(item.id, next) : state.reactions.delete(item.id);
+  syncReactionButtons(item.id);
+  const feed = feedById(item.feedId);
+  const category = state.config.categories.find((c) => c.feeds.some((f) => f.id === item.feedId))?.name;
+  try {
+    await api('/api/reactions', {
+      method: 'POST',
+      body: JSON.stringify({
+        id: item.id, value: next,
+        article: { title: item.title, link: item.link, image: item.image, feedId: item.feedId, feed: feed?.title, category, date: item.date },
+      }),
+    });
+  } catch (e) {
+    before ? state.reactions.set(item.id, before) : state.reactions.delete(item.id); // undo on failure
+    syncReactionButtons(item.id);
+    toast(`Couldn't save reaction: ${e.message}`);
+  }
+}
+async function loadReactions() {
+  try {
+    const { reactions = [] } = await api('/api/reactions');
+    state.reactions = new Map(reactions.map((r) => [r.id, r.v]));
+  } catch {}
+}
+
 /* ------------------------------ login ------------------------------ */
 function showLogin() {
   if ($('#login')) return;
@@ -191,6 +243,7 @@ function buildShell() {
   const cats = state.config.categories;
   tabs.querySelectorAll('.tab').forEach((t) => t.remove());
   pager.innerHTML = '';
+  highlighted = -1; // new tab elements: highlight() must run again
   tabEls = cats.map((c, i) => {
     const b = document.createElement('button');
     b.className = 'tab'; b.role = 'tab'; b.textContent = c.name;
@@ -219,8 +272,35 @@ function buildShell() {
   });
 }
 
-function goTo(i) {
-  pager.scrollTo({ left: i * pager.clientWidth, behavior: 'smooth' });
+// Tab clicks and arrow keys: a short fade-and-slide straight to the target page, instead of
+// smooth-scrolling through every page in between. Touch swipes keep the native scroll.
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let jumping = false;
+async function goTo(i) {
+  i = Math.max(0, Math.min(tabEls.length - 1, i));
+  if (i === state.index || jumping) return;
+  const dir = Math.sign(i - state.index);
+  jumping = true;
+  indicator.classList.add('glide'); // let the pastel chip glide to the new tab
+  highlight(i);
+  try {
+    if (!reduceMotion.matches) {
+      await pager.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-dir * 28}px)` }],
+        { duration: 110, easing: 'ease-in' }).finished;
+    }
+    pager.style.scrollSnapType = 'none'; // so the jump isn't re-snapped mid-way
+    pager.scrollLeft = i * pager.clientWidth;
+    pager.style.scrollSnapType = '';
+    updateIndicator();
+    setActive(i);
+    if (!reduceMotion.matches) {
+      await pager.animate([{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }],
+        { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' }).finished;
+    }
+  } finally {
+    jumping = false;
+    setTimeout(() => indicator.classList.remove('glide'), 260);
+  }
 }
 
 function updateIndicator() {
@@ -257,17 +337,38 @@ function applyTheme(theme, save) {
 applyTheme(document.documentElement.dataset.theme || 'dark');
 $('#themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
 
+// Visual "which category is current": title, selected tab, tab-bar position, focus.
+// Runs as soon as a swipe passes halfway, so the header never lags behind the page.
+let highlighted = -1;
+function highlight(i, instant) {
+  const cat = state.config.categories[i];
+  if (!cat || i === highlighted) return;
+  const first = highlighted === -1;
+  highlighted = i;
+  const title = $('#catTitle');
+  title.textContent = cat.name;
+  if (!first && !reduceMotion.matches) title.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
+  document.title = `${cat.name} · Reader`;
+  tabEls.forEach((t, k) => {
+    t.setAttribute('aria-selected', k === i);
+    t.tabIndex = k === i ? 0 : -1; // roving tabindex: only the current tab is in the Tab order
+  });
+  const t = tabEls[i];
+  tabs.scrollTo({ left: t.offsetLeft - (tabs.clientWidth - t.offsetWidth) / 2, behavior: instant ? 'auto' : 'smooth' });
+  // If a tab (or any header control) had focus from an earlier click, move focus along with the
+  // selection so the old element doesn't keep a focus ring after arrow-key navigation.
+  const a = document.activeElement;
+  if (a?.classList.contains('tab')) t.focus({ preventScroll: true });
+  else if (a && a !== document.body && a.closest('.topbar')) a.blur();
+}
+
 function setActive(i, force) {
   if (i === state.index && !force) return;
   state.index = i;
   localStorage.setItem('catIndex', i);
   const cat = state.config.categories[i];
   if (!cat) return;
-  $('#catTitle').textContent = cat.name;
-  document.title = `${cat.name} · Reader`;
-  tabEls.forEach((t, k) => t.setAttribute('aria-selected', k === i));
-  const t = tabEls[i];
-  tabs.scrollTo({ left: t.offsetLeft - (tabs.clientWidth - t.offsetWidth) / 2, behavior: force ? 'auto' : 'smooth' });
+  highlight(i, force);
   loadCategory(cat.id);
   // Warm neighbors so swiping feels instant.
   setTimeout(() => {
@@ -277,8 +378,12 @@ function setActive(i, force) {
 
 let scrollRaf = 0, settleTimer = 0;
 pager.addEventListener('scroll', () => {
+  if (jumping) return; // goTo() drives the header itself
   cancelAnimationFrame(scrollRaf);
-  scrollRaf = requestAnimationFrame(updateIndicator);
+  scrollRaf = requestAnimationFrame(() => {
+    updateIndicator();
+    highlight(Math.round(pager.scrollLeft / pager.clientWidth)); // header follows the swipe live
+  });
   clearTimeout(settleTimer);
   settleTimer = setTimeout(() => setActive(Math.round(pager.scrollLeft / pager.clientWidth)), 80);
 }, { passive: true });
@@ -293,8 +398,9 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.target.matches('input, textarea')) return;
-  if (e.key === 'ArrowRight') goTo(Math.min(state.index + 1, tabEls.length - 1));
-  if (e.key === 'ArrowLeft') goTo(Math.max(state.index - 1, 0));
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  e.preventDefault(); // the tab bar would otherwise scroll on its own as well
+  goTo(state.index + (e.key === 'ArrowRight' ? 1 : -1));
 });
 
 /* --------------------------- pull to refresh --------------------------- */
@@ -398,11 +504,11 @@ function cardHtml(item, i, hero) {
   if (hero && img) {
     return `<article class="${cls} hero" data-id="${item.id}" style="--i:${i}">
       <div class="hero-img"><img src="${img}" alt="" referrerpolicy="no-referrer" onerror="this.closest('.hero').classList.remove('hero');this.parentElement.remove()"></div>
-      <div class="below">${meta}<h3 class="t" dir="auto">${esc(title)}</h3>${summary ? `<p class="s" dir="auto">${esc(summary)}</p>` : ''}</div>
+      <div class="below">${meta}<h3 class="t" dir="auto">${esc(title)}</h3>${summary ? `<p class="s" dir="auto">${esc(summary)}</p>` : ''}${reactHtml(item.id)}</div>
     </article>`;
   }
   return `<article class="${cls}" data-id="${item.id}" style="--i:${Math.min(i, 12)}">
-    <div class="card-body">${meta}<h3 class="t" dir="auto">${esc(title)}</h3>${summary ? `<p class="s" dir="auto">${esc(summary)}</p>` : ''}</div>
+    <div class="card-body">${meta}<h3 class="t" dir="auto">${esc(title)}</h3>${summary ? `<p class="s" dir="auto">${esc(summary)}</p>` : ''}${reactHtml(item.id)}</div>
     ${img ? `<img class="thumb" src="${img}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
   </article>`;
 }
@@ -536,6 +642,8 @@ async function translateCategory(catId) {
 }
 
 pager.addEventListener('click', (e) => {
+  const rb = e.target.closest('.react button');
+  if (rb) return toggleReaction(findItem(rb.closest('.react').dataset.id), rb.dataset.r);
   const widen = e.target.closest('[data-hours]');
   if (widen) return setHours(Number(widen.dataset.hours));
   const seenMode = e.target.closest('[data-seen-mode]');
@@ -585,6 +693,7 @@ function renderArticle() {
       <div class="a-meta">${favicon(feed, item)}<span class="src">${esc(feed?.title || '')}</span><span class="when">${esc(date)}</span></div>
       <h2 class="a-title" dir="auto">${esc(title)}</h2>
       ${item.author ? `<div class="a-byline">By ${esc(item.author)}</div>` : ''}
+      ${reactHtml(item.id)}
     </div>
     ${en && !current.translated ? `<div class="a-note busy">${SPIN}Translating to English…</div>` : ''}
     ${en && current.translated ? `<div class="a-note">${GLOBE}Machine-translated to English</div>` : ''}
@@ -622,6 +731,11 @@ async function translateArticle() {
     ctx.busy = false;
   }
 }
+
+$('#article').addEventListener('click', (e) => {
+  const rb = e.target.closest('.react button');
+  if (rb && current) toggleReaction(current.item, rb.dataset.r);
+});
 
 $('#langSeg').addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -829,7 +943,7 @@ $('#today').textContent = new Date().toLocaleDateString(undefined, { weekday: 'l
 (async () => {
   try {
     state.config = await api('/api/config');
-    await pullState(); // before first render, so other devices' seen/read already apply
+    await Promise.all([pullState(), loadReactions()]); // before first render: other devices' seen/read + reactions
     buildShell();
   } catch (e) {
     if (!$('#login')) pager.innerHTML = `<section class="page"><div class="empty"><div class="big">⚠️</div>Can't reach the server.<br>${esc(e.message)}</div></section>`;

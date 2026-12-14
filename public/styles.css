@@ -254,7 +254,8 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 .article .a-note svg { width: 15px; height: 15px; }
 .article .a-note.busy svg { animation: spin .9s linear infinite; }
 .prose { padding: 14px 22px 0; font-family: var(--font-text); font-size: 18px; line-height: 1.8; overflow-wrap: anywhere; }
-.prose p { margin: 0 0 1.1em; text-align: justify; hyphens: auto; }
+.prose p { margin: 0 0 1.1em; }
+@media (min-width: 600px) { .prose p { text-align: justify; hyphens: auto; } } /* justified like shervn.com, but not on narrow phones where it leaves gaps */
 .prose a { background: var(--color-bg-band); color: var(--color-text-dark); padding: 0 .3em; border-radius: var(--chip-radius); font-weight: 600; text-decoration: none; }
 .prose a:hover { opacity: .85; }
 .prose img { max-width: 100%; height: auto; border-radius: var(--img-radius); display: block; margin: 1.4em auto; box-shadow: 0 1px 3px var(--shadow-sm); }
@@ -362,3 +363,30 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* 👍 / 👎: muted icons; the chosen one becomes a pastel chip (mint = like, dusty rose = dislike) */
+.react { display: flex; gap: 6px; margin-top: 4px; }
+.react button {
+  width: 32px; height: 28px; border-radius: var(--chip-radius); display: grid; place-items: center;
+  color: var(--faint); transition: background-color .2s, color .2s, transform .15s ease-out;
+}
+.react button svg { width: 17px; height: 17px; }
+.react button:active { transform: scale(.88); }
+@media (hover: hover) { .react button:hover { color: var(--text); background: var(--control-hover); } }
+.react button[data-r="up"].on { background: var(--color-bg-song); color: var(--color-text-dark); }
+.react button[data-r="down"].on { background: #e6c9d1; color: var(--color-text-dark); }
+.react button.on svg { fill: currentColor; fill-opacity: .18; }
+.article .react { margin-top: 12px; }
+.article .react button { width: 38px; height: 32px; }
+.article .react button svg { width: 19px; height: 19px; }
+
+/* Tab/arrow-key jumps: the pastel chip glides instead of jumping (swipes follow the finger). */
+.tab-indicator.glide { transition: transform .26s cubic-bezier(.2, .8, .2, 1), width .26s cubic-bezier(.2, .8, .2, 1), background-color .26s; }
+
+/* Focus rings only for keyboard use (never left behind after a mouse click). */
+:focus:not(:focus-visible) { outline: none; }
+.tab:focus-visible, .icon-btn:focus-visible, .range button:focus-visible, .react button:focus-visible,
+.seg button:focus-visible, .btn:focus-visible, .text-btn:focus-visible, .theme-toggle:focus-visible {
+  outline: 2px solid var(--color-bg-band); outline-offset: 2px;
+}
+.card:focus-visible { outline: 2px solid var(--color-bg-band); outline-offset: 4px; border-radius: var(--img-radius); }
