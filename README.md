@@ -92,4 +92,6 @@ The visual design follows [shervn.com](https://shervn.com): its colour tokens, p
 
 ## License
 
-No license has been chosen yet. Until a `LICENSE` file is added, all rights are reserved.
+[MIT](LICENSE) © 2026 Shervin Dehghani.
+
+The bundled Onest font has its own licence, the SIL Open Font License ([public/fonts/Onest-OFL.txt](public/fonts/Onest-OFL.txt)). Lato and Vazirmatn are loaded from Google Fonts, also under the OFL.
