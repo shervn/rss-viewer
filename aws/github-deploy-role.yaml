@@ -10,6 +10,12 @@ Parameters:
     Type: String
     Default: shervn/rss-viewer
     Description: owner/name of the only repository allowed to use the role.
+  ImmutableRepoSubject:
+    Type: String
+    Default: shervn@11491240/rss-viewer@1496884115
+    Description: >-
+      The same repo as it appears in GitHub's immutable OIDC subject (owner@ownerId/repo@repoId).
+      Find it with: gh api repos/OWNER/REPO/actions/oidc/customization/sub (the part after "repo:" in sub_claim_prefix).
   Branch:
     Type: String
     Default: main
@@ -57,7 +63,10 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:refs/heads/${Branch}
+                # GitHub issues either the classic subject or the immutable, id-based one; accept both.
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubRepo}:ref:refs/heads/${Branch}
+                  - !Sub repo:${ImmutableRepoSubject}:ref:refs/heads/${Branch}
       Policies:
         - PolicyName: deploy-reader
           PolicyDocument:
@@ -113,8 +122,18 @@ Resources:
                 Resource: !Sub arn:${AWS::Partition}:dynamodb:*:${AWS::AccountId}:table/${AppStackName}-*
               - Sid: HttpApi
                 Effect: Allow
-                Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE]
+                # TagResource/UntagResource are real IAM actions even though some linters don't list them;
+                # SAM tags the API stage it creates.
+                Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE, apigateway:TagResource, apigateway:UntagResource]
                 Resource: !Sub arn:${AWS::Partition}:apigateway:*::/*
+              # A first custom domain may need API Gateway's service-linked role.
+              - Sid: ApiGatewayServiceRole
+                Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    iam:AWSServiceName: ops.apigateway.amazonaws.com
               # Custom domain: certificate + DNS records in the one hosted zone.
               - Sid: Certificate
                 Effect: Allow
