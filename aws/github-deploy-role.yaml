@@ -1,21 +1,21 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   Lets GitHub Actions in one repository deploy the Reader stack with short-lived credentials (OIDC),
-  so no AWS access keys are stored anywhere. Deploy once, by hand:
+  so no AWS access keys are stored anywhere. Deploy once, by hand (see DEPLOY.md):
   aws cloudformation deploy --template-file aws/github-deploy-role.yaml --stack-name rss-reader-github-oidc
-  --capabilities CAPABILITY_NAMED_IAM --region eu-central-1
+  --capabilities CAPABILITY_NAMED_IAM --region <region> --parameter-overrides GitHubRepo=<owner>/<repo> ...
 
 Parameters:
   GitHubRepo:
     Type: String
-    Default: shervn/rss-viewer
-    Description: owner/name of the only repository allowed to use the role.
+    AllowedPattern: '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'
+    Description: owner/name of the only repository allowed to use the role, e.g. octocat/rss-reader.
   ImmutableRepoSubject:
     Type: String
-    Default: shervn@11491240/rss-viewer@1496884115
+    Default: ''
     Description: >-
-      The same repo as it appears in GitHub's immutable OIDC subject (owner@ownerId/repo@repoId).
-      Find it with: gh api repos/OWNER/REPO/actions/oidc/customization/sub (the part after "repo:" in sub_claim_prefix).
+      Only if your repo uses GitHub's immutable OIDC subjects: the repo as owner@ownerId/repo@repoId.
+      Check with: gh api repos/OWNER/REPO/actions/oidc/customization/sub (the part after "repo:" in sub_claim_prefix).
   Branch:
     Type: String
     Default: main
@@ -26,8 +26,8 @@ Parameters:
     Description: Name of the app stack; the role may only manage resources whose names start with it.
   HostedZoneId:
     Type: String
-    Default: Z01934793AG56MLBQPFXG
-    Description: Route 53 zone the deploy may add records to (shervn.com).
+    Default: ''
+    Description: Optional Route 53 hosted zone the deploy may add records to (only for a custom domain).
   CreateOidcProvider:
     Type: String
     Default: 'true'
@@ -36,6 +36,8 @@ Parameters:
 
 Conditions:
   MakeProvider: !Equals [!Ref CreateOidcProvider, 'true']
+  HasImmutableSubject: !Not [!Equals [!Ref ImmutableRepoSubject, '']]
+  HasZone: !Not [!Equals [!Ref HostedZoneId, '']]
 
 Resources:
   GitHubOidcProvider:
@@ -64,9 +66,11 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
                 # GitHub issues either the classic subject or the immutable, id-based one; accept both.
-                token.actions.githubusercontent.com:sub:
-                  - !Sub repo:${GitHubRepo}:ref:refs/heads/${Branch}
-                  - !Sub repo:${ImmutableRepoSubject}:ref:refs/heads/${Branch}
+                token.actions.githubusercontent.com:sub: !If
+                  - HasImmutableSubject
+                  - - !Sub repo:${GitHubRepo}:ref:refs/heads/${Branch}
+                    - !Sub repo:${ImmutableRepoSubject}:ref:refs/heads/${Branch}
+                  - - !Sub repo:${GitHubRepo}:ref:refs/heads/${Branch}
       Policies:
         - PolicyName: deploy-reader
           PolicyDocument:
@@ -139,10 +143,13 @@ Resources:
                 Effect: Allow
                 Action: [acm:RequestCertificate, acm:DescribeCertificate, acm:DeleteCertificate, acm:AddTagsToCertificate, acm:RemoveTagsFromCertificate, acm:ListTagsForCertificate, acm:ListCertificates]
                 Resource: '*'
-              - Sid: Dns
-                Effect: Allow
-                Action: [route53:ChangeResourceRecordSets, route53:ListResourceRecordSets, route53:GetHostedZone]
-                Resource: !Sub arn:${AWS::Partition}:route53:::hostedzone/${HostedZoneId}
+              - !If
+                - HasZone
+                - Sid: Dns
+                  Effect: Allow
+                  Action: [route53:ChangeResourceRecordSets, route53:ListResourceRecordSets, route53:GetHostedZone]
+                  Resource: !Sub arn:${AWS::Partition}:route53:::hostedzone/${HostedZoneId}
+                - !Ref AWS::NoValue
               - Sid: DnsChanges
                 Effect: Allow
                 Action: [route53:GetChange, route53:ListHostedZones, route53:ListHostedZonesByName]

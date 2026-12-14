@@ -1,62 +1,88 @@
 # Deploying Reader to AWS
 
-Deployment runs from **GitHub Actions** only (`.github/workflows/deploy.yml`). Every push to `main` deploys, and you can also start it by hand under **Actions → Deploy to AWS → Run workflow**.
-
-Everything runs serverless, in one CloudFormation stack defined in `template.yaml`:
+GitHub Actions deploys Reader (`.github/workflows/deploy.yml`) to one CloudFormation stack, defined in `template.yaml`. Every push to `main` deploys, and you can also start a deploy by hand under **Actions → Deploy to AWS → Run workflow**.
 
 | Part | AWS service | Cost for one person |
 |---|---|---|
-| App and API | **Lambda** behind an **API Gateway HTTP API** (HTTPS included) | Lambda: always-free tier. API Gateway: free for 12 months, then about $1 per million requests (cents per month) |
-| Custom domain (optional) | **ACM** certificate + **Route 53** record, e.g. `rss.shervn.com` | Free (certificate). Route 53 records in an existing zone cost nothing extra |
-| Sources, translation cache, read/seen sync | **DynamoDB**, one table, entries delete themselves | Inside the always-free tier (5 read/5 write capacity) |
+| App and API | **Lambda** behind an **API Gateway HTTP API** (HTTPS included) | Lambda: always-free tier. API Gateway: free for 12 months, then about $1 per million requests |
+| Sources, translation cache, read/seen state, reactions | **DynamoDB**, one table; temporary data deletes itself | Always-free tier (5 read/5 write capacity) |
+| Custom domain (optional) | **ACM** certificate and **Route 53** records | Free in an existing hosted zone |
 | Deployment files | S3 bucket created by SAM | A few cents at most |
 
-## Repository secrets
+You need:
+- an AWS account,
+- your fork of this repository on GitHub,
+- an OpenAI API key, for translation,
+- for a custom domain: a Route 53 hosted zone in the same AWS account.
 
-On GitHub, open **Settings → Secrets and variables → Actions → New repository secret**. Use the same names as in your `.env`:
+## 1. Create the GitHub deploy role (once)
+
+GitHub signs in to AWS with short-lived **OIDC** credentials, so no AWS access keys are stored anywhere. `aws/github-deploy-role.yaml` creates:
+- GitHub's sign-in provider for your account,
+- a role that only workflows on the `main` branch of your repository can use. It may only manage this app's resources: stacks, function, table and API named `<stack>-*`, plus the SAM upload bucket, certificates, and (if you give a zone) DNS records in that one zone.
+
+First check which OIDC subject format your repository uses, because GitHub has two. Look at the URL for your own repo, or run:
+
+```sh
+gh api repos/<owner>/<repo>/actions/oidc/customization/sub
+# if it shows "use_immutable_subject": true, note the part after "repo:" in sub_claim_prefix,
+# e.g. octocat@123456/rss-reader@987654321
+```
+
+Then create the role with any admin credentials, for example in **AWS CloudShell** (upload `aws/github-deploy-role.yaml` first):
+
+```sh
+aws cloudformation deploy --template-file github-deploy-role.yaml \
+  --stack-name rss-reader-github-oidc --capabilities CAPABILITY_NAMED_IAM --region eu-central-1 \
+  --parameter-overrides \
+    GitHubRepo=<owner>/<repo> \
+    ImmutableRepoSubject=<owner@id/repo@id, or leave out> \
+    HostedZoneId=<zone id, only for a custom domain>
+
+aws cloudformation describe-stacks --stack-name rss-reader-github-oidc --region eu-central-1 \
+  --query "Stacks[0].Outputs[?OutputKey=='RoleArn'].OutputValue" --output text
+```
+
+The printed **role ARN** goes into the `AWS_ROLE_ARN` secret.
+
+Other options:
+- If your account already has GitHub's OIDC provider, add `CreateOidcProvider=false`.
+- If you'll use a different `STACK_NAME`, add `AppStackName=<name>`.
+- To change the role later, run the same command again. Parameters you leave out keep their previous values.
+
+## 2. Add repository secrets
+
+On GitHub, open **Settings → Secrets and variables → Actions → New repository secret**. The names match `.env.example`.
 
 | Secret | |
 |---|---|
+| `APP_PASSWORD` | **required**, at least 8 characters. The app is on the public internet and spends your OpenAI credits, so the deploy refuses to run without it. |
 | `OPENAI_API_KEY` | required |
-| `AWS_ROLE_ARN` | required: the deploy role (see below), e.g. `arn:aws:iam::<account>:role/rss-reader-github-deploy` |
+| `AWS_ROLE_ARN` | required: the role from step 1 |
 | `AWS_REGION` | required, e.g. `eu-central-1` |
-| `APP_PASSWORD` | optional, min. 8 characters. **Without it there is no login, and anyone with the URL can use the app and your OpenAI key.** |
-| `OPENAI_MODEL` | optional. If empty, the newest cheap nano model is picked. |
-| `STACK_NAME` | optional, default `rss-reader` |
-| `DOMAIN_NAME` | optional, e.g. `rss.shervn.com` |
-| `HOSTED_ZONE_ID` | needed with `DOMAIN_NAME`: the Route 53 hosted zone id of `shervn.com` |
+| `NATIVE_LANGUAGES` | optional, e.g. `en,de` (default `en`) |
+| `OPENAI_MODEL` | optional. If empty, the newest nano model is picked |
+| `STACK_NAME` | optional, default `rss-reader`. Must match `AppStackName` from step 1 |
+| `DOMAIN_NAME` | optional, e.g. `rss.example.com` |
+| `HOSTED_ZONE_ID` | needed with `DOMAIN_NAME`: the Route 53 hosted zone id of the parent domain |
 
-With the GitHub CLI you can add them all from the file in one go: `gh secret set -f .env`.
+With the GitHub CLI you can upload them all from your `.env` in one go: `gh secret set -f .env`. Delete empty lines first; GitHub rejects empty secrets.
 
-Values must not contain spaces or quotes. The workflow checks this, and checks that the required secrets are there, before it deploys.
+Values must not contain spaces or quotes. The workflow checks this and the required secrets before it deploys.
 
-## One-time AWS setup: the GitHub deploy role
-
-GitHub signs in to AWS with short-lived **OIDC** credentials, so no AWS access keys are stored anywhere. `aws/github-deploy-role.yaml` creates:
-
-- GitHub's sign-in provider for the account.
-- The role `rss-reader-github-deploy`. Only workflows on the `main` branch of `shervn/rss-viewer` can use it, and it may only manage this app's resources: stacks, function, table and API named `rss-reader-*`, the SAM upload bucket, certificates, and records in the `shervn.com` zone.
-
-Create it once, with any admin credentials (for example in AWS CloudShell):
-
-```sh
-aws cloudformation deploy --template-file aws/github-deploy-role.yaml \
-  --stack-name rss-reader-github-oidc --capabilities CAPABILITY_NAMED_IAM --region eu-central-1
-```
-
-The stack output `RoleArn` goes into the `AWS_ROLE_ARN` secret. If the account already has the GitHub provider, add `--parameter-overrides CreateOidcProvider=false`. If you use a different repo, branch or `STACK_NAME`, pass `GitHubRepo`, `Branch` or `AppStackName` to match.
-
-## First deploy
+## 3. Deploy
 
 1. Push to `main`, or run the workflow by hand.
-2. The run's summary shows **🚀 Deployed:** with your URL: `https://rss.shervn.com/` with a custom domain, otherwise `https://<id>.execute-api.<region>.amazonaws.com/`. Open it on your phone and choose **Add to Home Screen**. The first deploy with a domain takes a few extra minutes while the certificate is verified.
-3. Move your sources over. Locally (`npm start`), use **Sources → Export OPML**. Then, on the AWS app, use **Sources → Import OPML**. The new table is empty, so your categories are kept exactly as they are, with their translation settings.
+2. The run's summary shows **🚀 Deployed:** with your URL. That's `https://<your domain>/` with a custom domain, otherwise `https://<id>.execute-api.<region>.amazonaws.com/`.
+   - With a domain, the first deploy takes a few extra minutes while the certificate is verified.
+   - If DNS servers cached the name before it existed, it can take up to about 15 minutes to resolve everywhere.
+3. Open the URL, log in, and add your sources, or import an OPML file. On a phone, choose **Add to Home Screen**.
 
 ## Notes
 
-- **Without a password:** the URL is long and random, so it's hard to find, but it isn't protected. Set a monthly spending limit in your OpenAI account. To turn the login on, add the `APP_PASSWORD` secret and run the workflow again.
 - **Updating:** push to `main`. The DynamoDB table and its data are kept. The template marks the table `Retain`, so it survives even if you delete the stack.
+- **Logging out:** **Sources → Log out**. Changing `APP_PASSWORD` and redeploying logs out every device.
 - **Logs:** CloudWatch → Log groups → `/aws/lambda/<stack>-ReaderFunction-…`
-- **Custom domain:** `shervn.com` must be a Route 53 hosted zone in the **same AWS account** the deploy keys belong to. If `rss.shervn.com` already has a DNS record, delete it first, or the deploy fails because the record exists.
-- **Removing everything:** in AWS CloudShell, `aws cloudformation delete-stack --stack-name rss-reader`. Then delete the DynamoDB table by hand if you want the data gone too.
-- **Local development** is separate and unchanged: `npm start` uses JSON files in `data/`. To see exactly what gets uploaded, run `npm run build:aws` and look in `.aws-build/`.
+- **Custom domain:** if the name already has a DNS record, delete that record first, or the deploy fails.
+- **Removing everything:** in CloudShell, run `aws cloudformation delete-stack --stack-name rss-reader` (and the same for `rss-reader-github-oidc`). Delete the DynamoDB table by hand if you want the data gone too.
+- **Seeing what gets uploaded:** run `npm run build:aws` and look in `.aws-build/`.

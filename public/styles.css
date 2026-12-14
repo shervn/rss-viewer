@@ -1,20 +1,7 @@
-/* Reader: styled after shervn.com (same tokens, pastel chips, Lato / Onest / Aria, light + dark). */
+/* Reader: styled after shervn.com (same tokens, pastel chips, light + dark). */
 
-/* ---------- fonts (from shervn.com): Aria for Persian, Onest for Latin ---------- */
-@font-face {
-  font-family: ReaderFarsi;
-  src: url('/fonts/AriaWebFaNum-Normal.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
-}
-@font-face {
-  font-family: ReaderFarsi;
-  src: url('/fonts/AriaWebFaNum-Black.woff2') format('woff2');
-  font-weight: 600 900;
-  font-display: swap;
-  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
-}
+/* ---------- fonts: Onest (bundled, OFL - see fonts/Onest-OFL.txt), Lato + Vazirmatn (Google Fonts, OFL) ----------
+   Onest/Lato have no Persian glyphs, so Persian text falls through to Vazirmatn while Latin keeps Onest/Lato. */
 @font-face {
   font-family: Onest;
   src: url('/fonts/Onest.ttf') format('truetype');
@@ -42,9 +29,9 @@
   --shadow-sm: rgba(0, 0, 0, 0.12);
   --shadow-md: rgba(0, 0, 0, 0.18);
 
-  --font-ui: Lato, "Helvetica Neue", Arial, sans-serif;
-  --font-text: ReaderFarsi, Onest, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-head: ReaderFarsi, Lato, "Helvetica Neue", Arial, sans-serif;
+  --font-ui: Lato, Vazirmatn, "Helvetica Neue", Arial, sans-serif;
+  --font-text: Onest, Vazirmatn, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-head: Lato, Vazirmatn, "Helvetica Neue", Arial, sans-serif;
   --chip-radius: 6px;
   --img-radius: 8px;
   --top: env(safe-area-inset-top, 0px);

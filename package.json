@@ -3,7 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Mobile-first RSS reader with category swiping and English translation",
+  "description": "A calm, mobile-first, self-hosted RSS reader: swipeable categories, per-source translation, synced read state. Runs locally or serverless on AWS.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shervn/rss-viewer.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.js",
     "build:aws": "node scripts/build-lambda.mjs"

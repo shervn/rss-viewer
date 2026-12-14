@@ -130,7 +130,7 @@ function showLogin() {
       <div class="login-box">
         ${$('.asterisk').outerHTML}
         <h2>Reader</h2>
-        <p>rss.shervn.com</p>
+        <p>${esc(location.host)}</p>
         <input class="field" type="password" name="password" placeholder="Password" autocomplete="current-password" required autofocus>
         <button class="btn" type="submit">Log in</button>
         <div class="login-err" aria-live="polite"></div>
@@ -897,7 +897,7 @@ $('#sheetBody').addEventListener('submit', async (e) => {
     if (!cat) draft.push((cat = { id: `${catName.toLowerCase().replace(/[^\w]+/g, '-')}-${Date.now().toString(36)}`, name: catName, feeds: [] }));
     if (cat.feeds.some((f) => f.url === url)) throw new Error('Already in this category');
     const lang = (info.language || '').toLowerCase();
-    cat.feeds.push({ title: info.title || hostOf(url), url, translate: !!lang && !lang.startsWith('en') });
+    cat.feeds.push({ title: info.title || hostOf(url), url, translate: !!lang && !(state.config.translation?.native || ['en']).some((n) => lang === n || lang.startsWith(n + '-')) });
     renderSheet();
     toast(`Added ${info.title || url}`);
   } catch (err) {

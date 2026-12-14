@@ -6,12 +6,16 @@ Parameters:
   AppPassword:
     Type: String
     NoEcho: true
-    Default: ''
-    Description: Optional password for the login screen. Empty = no login (anyone with the URL can use the app).
+    MinLength: 8
+    Description: Password for the login screen (min. 8 characters). Required - the app is on the public internet and uses your OpenAI key.
   OpenAIApiKey:
     Type: String
     NoEcho: true
     Description: OpenAI API key used for translation.
+  NativeLanguages:
+    Type: String
+    Default: en
+    Description: Comma-separated ISO codes of languages you read natively (e.g. en,de). Feeds in other languages get translated by default.
   OpenAIModel:
     Type: String
     Default: ''
@@ -19,11 +23,11 @@ Parameters:
   DomainName:
     Type: String
     Default: ''
-    Description: Optional custom domain, e.g. rss.shervn.com. Needs HostedZoneId too.
+    Description: Optional custom domain, e.g. rss.example.com. Needs HostedZoneId too.
   HostedZoneId:
     Type: String
     Default: ''
-    Description: Route 53 hosted zone id of the parent domain (e.g. shervn.com), in this AWS account.
+    Description: Route 53 hosted zone id of the parent domain (e.g. example.com), in this AWS account.
 
 Conditions:
   HasDomain: !And
@@ -67,6 +71,7 @@ Resources:
           APP_PASSWORD: !Ref AppPassword
           OPENAI_API_KEY: !Ref OpenAIApiKey
           OPENAI_MODEL: !Ref OpenAIModel
+          NATIVE_LANGUAGES: !Ref NativeLanguages
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref ReaderTable }
       Events:
