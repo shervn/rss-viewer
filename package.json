@@ -1,0 +1,13 @@
+{
+  "name": "rss-reader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mobile-first RSS reader with category swiping and English translation",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.0.0"
+  }
+}

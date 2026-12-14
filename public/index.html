@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#111111" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0c0c0c" media="(prefers-color-scheme: dark)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Reader</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-row">
+      <div class="brand">
+        <div>
+          <div class="date" id="today"></div>
+          <h1 id="catTitle">Reader</h1>
+        </div>
+      </div>
+      <div class="actions">
+        <div class="range" id="range" role="group" aria-label="Time window">
+          <button data-h="5">5h</button>
+          <button data-h="24">24h</button>
+        </div>
+        <button class="icon-btn" id="seenBtn" aria-label="Seen articles"></button>
+        <button class="icon-btn" id="refreshBtn" aria-label="Refresh">
+          <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/></svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" aria-label="Sources">
+          <svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+        </button>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist"><span class="tab-indicator" id="indicator"></span></nav>
+  </header>
+
+  <main class="pager" id="pager"></main>
+
+  <!-- Article reader -->
+  <section class="reader" id="reader" aria-hidden="true">
+    <div class="reader-bar">
+      <button class="icon-btn" id="readerClose" aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div class="seg" id="langSeg" hidden>
+        <button data-mode="en" class="on">English</button>
+        <button data-mode="orig">Original</button>
+      </div>
+      <div class="reader-actions">
+        <button class="icon-btn" id="shareBtn" aria-label="Share">
+          <svg viewBox="0 0 24 24"><path d="M12 3v13M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+        </button>
+        <a class="icon-btn" id="openBtn" target="_blank" rel="noopener" aria-label="Open original">
+          <svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+        </a>
+      </div>
+    </div>
+    <div class="reader-scroll" id="readerScroll">
+      <article class="article" id="article"></article>
+    </div>
+  </section>
+
+  <!-- Sources sheet -->
+  <div class="scrim" id="scrim"></div>
+  <section class="sheet" id="sheet" aria-hidden="true">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2>Sources</h2>
+      <button class="text-btn" id="sheetDone">Done</button>
+    </div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
