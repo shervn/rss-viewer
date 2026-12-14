@@ -1,6 +1,6 @@
 // Network-first app shell cache so the reader opens offline but always updates when online.
-const CACHE = 'reader-v11';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/icon.svg', '/manifest.webmanifest'];
+const CACHE = 'reader-v12';
+const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/icon.svg', '/manifest.webmanifest', '/fonts/Onest.ttf', '/fonts/AriaWebFaNum-Normal.woff2', '/fonts/AriaWebFaNum-Black.woff2'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
   self.skipWaiting();

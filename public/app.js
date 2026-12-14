@@ -76,8 +76,9 @@ function showLogin() {
   document.body.insertAdjacentHTML('beforeend', `
     <form class="login" id="login">
       <div class="login-box">
-        <img src="/icon.svg" alt="" width="56" height="56">
+        ${$('.asterisk').outerHTML}
         <h2>Reader</h2>
+        <p>rss.shervn.com</p>
         <input class="field" type="password" name="password" placeholder="Password" autocomplete="current-password" required autofocus>
         <button class="btn" type="submit">Log in</button>
         <div class="login-err" aria-live="polite"></div>
@@ -229,12 +230,32 @@ function updateIndicator() {
   const j = Math.min(tabEls.length - 1, i + 1);
   const f = Math.max(0, Math.min(1, p - i));
   const a = tabEls[i], b = tabEls[j];
-  const pad = 10;
-  const x = lerp(a.offsetLeft + pad, b.offsetLeft + pad, f);
-  const w = lerp(a.offsetWidth - pad * 2, b.offsetWidth - pad * 2, f);
-  indicator.style.width = `${w}px`;
-  indicator.style.transform = `translateX(${x}px)`;
+  // The pill sits behind the tab text and blends between the two categories' pastels while swiping.
+  indicator.style.width = `${lerp(a.offsetWidth, b.offsetWidth, f)}px`;
+  indicator.style.transform = `translateX(${lerp(a.offsetLeft, b.offsetLeft, f)}px)`;
+  indicator.style.backgroundColor = mixHex(pastelFor(i), pastelFor(j), f);
 }
+
+// shervn.com's pastel palette, assigned by position like the site's menu.
+const PASTELS = ['#deefd9', '#a7b5d5', '#e6e6cc', '#f0d9c9', '#d9c9e6', '#e6c9d1', '#c9e6e0', '#ecdcc0'];
+const pastelFor = (i) => PASTELS[i % PASTELS.length];
+function mixHex(c1, c2, t) {
+  const p = (c) => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
+  const [a, b] = [p(c1), p(c2)];
+  return `rgb(${a.map((v, k) => Math.round(lerp(v, b[k], t))).join(',')})`;
+}
+
+/* ------------------------------ theme (same switch as shervn.com) ------------------------------ */
+const SUN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+function applyTheme(theme, save) {
+  document.documentElement.dataset.theme = theme;
+  document.getElementById('themeColor').content = theme === 'dark' ? '#121212' : '#ffffff';
+  $('#themeBtn').innerHTML = theme === 'dark' ? SUN : MOON;
+  if (save) localStorage.setItem('theme', theme);
+}
+applyTheme(document.documentElement.dataset.theme || 'dark');
+$('#themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
 
 function setActive(i, force) {
   if (i === state.index && !force) return;
@@ -561,7 +582,7 @@ function renderArticle() {
   art.innerHTML = `
     ${item.image ? `<img class="a-hero" src="${esc(item.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
     <div class="a-head">
-      <div class="a-meta">${favicon(feed, item)}<span class="src">${esc(feed?.title || '')}</span><span>·</span><span>${esc(date)}</span></div>
+      <div class="a-meta">${favicon(feed, item)}<span class="src">${esc(feed?.title || '')}</span><span class="when">${esc(date)}</span></div>
       <h2 class="a-title" dir="auto">${esc(title)}</h2>
       ${item.author ? `<div class="a-byline">By ${esc(item.author)}</div>` : ''}
     </div>
@@ -804,7 +825,7 @@ addEventListener('popstate', () => {
 });
 
 /* ------------------------------ boot ------------------------------ */
-$('#today').textContent = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+$('#today').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 (async () => {
   try {
     state.config = await api('/api/config');

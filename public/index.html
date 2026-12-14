@@ -3,11 +3,21 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#111111" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#0c0c0c" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#121212" id="themeColor" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>Reader</title>
+  <!-- Same theme switch as shervn.com: <html data-theme="dark">. Set before first paint to avoid a flash. -->
+  <script>
+    (function () {
+      var t = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      document.documentElement.dataset.theme = t;
+      document.getElementById('themeColor').content = t === 'dark' ? '#121212' : '#ffffff';
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon.svg" />
@@ -17,9 +27,10 @@
   <header class="topbar">
     <div class="brand-row">
       <div class="brand">
-        <div>
-          <div class="date" id="today"></div>
+        <svg class="asterisk" viewBox="0 0 24 24" aria-hidden="true"><g><rect x="10.6" y="2" width="2.8" height="20" rx="1.4"/><rect x="10.6" y="2" width="2.8" height="20" rx="1.4" transform="rotate(60 12 12)"/><rect x="10.6" y="2" width="2.8" height="20" rx="1.4" transform="rotate(120 12 12)"/></g></svg>
+        <div class="titles">
           <h1 id="catTitle">Reader</h1>
+          <div class="sub" id="today"></div>
         </div>
       </div>
       <div class="actions">
@@ -71,7 +82,10 @@
     <div class="sheet-handle"></div>
     <div class="sheet-head">
       <h2>Sources</h2>
-      <button class="text-btn" id="sheetDone">Done</button>
+      <div class="sheet-head-actions">
+        <button class="theme-toggle" id="themeBtn" aria-label="Toggle light/dark theme"></button>
+        <button class="text-btn" id="sheetDone">Done</button>
+      </div>
     </div>
     <div class="sheet-body" id="sheetBody"></div>
   </section>
