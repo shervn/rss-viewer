@@ -939,7 +939,15 @@ addEventListener('popstate', () => {
 });
 
 /* ------------------------------ boot ------------------------------ */
-$('#today').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+// Long date on wide screens, short on phones ("Mon, Dec 14") so it doesn't crowd the header controls.
+const narrow = matchMedia('(max-width: 520px)');
+const showDate = () => {
+  $('#today').textContent = new Date().toLocaleDateString(undefined, narrow.matches
+    ? { weekday: 'short', month: 'short', day: 'numeric' }
+    : { weekday: 'long', month: 'long', day: 'numeric' });
+};
+showDate();
+narrow.addEventListener('change', () => { showDate(); measureHeader(); });
 (async () => {
   try {
     state.config = await api('/api/config');

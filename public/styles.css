@@ -73,7 +73,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   border-bottom: 1px solid var(--line);
   transition: background-color .3s ease;
 }
-.brand-row { display: flex; align-items: center; gap: 8px; padding: 0 10px 6px 18px; max-width: 780px; margin: 0 auto; }
+.brand-row { display: flex; align-items: center; gap: 16px; padding: 0 10px 6px 18px; max-width: 780px; margin: 0 auto; }
 .brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
 .asterisk { width: 26px; height: 26px; flex: none; fill: var(--text); stroke: none; animation: rotation 20s linear infinite; }
 @keyframes rotation { to { transform: rotate(360deg); } }
@@ -377,3 +377,10 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
   outline: 2px solid var(--color-bg-band); outline-offset: 2px;
 }
 .card:focus-visible { outline: 2px solid var(--color-bg-band); outline-offset: 4px; border-radius: var(--img-radius); }
+
+/* Phones/tablets: pull-to-refresh replaces the refresh button, leaving room for the title and date. */
+@media (pointer: coarse) { #refreshBtn { display: none; } }
+@media (max-width: 520px) {
+  .brand-row { gap: 12px; padding-right: 6px; }
+  .actions { gap: 2px; }
+}
