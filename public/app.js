@@ -386,7 +386,7 @@ function setActive(i, force) {
   localStorage.setItem('catIndex', i);
   if (!views()[i]) return;
   highlight(i, force);
-  if (Date.now() - state.time > 5 * 60e3) loadAll(); // one request loads every section
+  if (Date.now() - state.time > 5 * 60e3) loadFresh(); // one request loads every section
 }
 
 let scrollRaf = 0, settleTimer = 0;
@@ -457,13 +457,17 @@ function attachPullToRefresh(page) {
 }
 
 /* --------------------------- loading & render --------------------------- */
-// poll = a follow-up while the server is still sorting: pages then only re-render if their articles changed.
+// Plain = what the server has stored, with the sections from the last sort: instant, so the page opens at once.
+// poll = fetch new articles and sort them (also the follow-ups while the server is still sorting): pages then
+// only re-render if their articles changed. refresh = the same, but the server skips its feed cache.
 async function loadAll(refresh = false, poll = false) {
   if (state.loading) return state.loading;
   if (refresh) polls = 0;
+  const live = refresh || poll;
+  if (live) $('#refreshBtn').classList.add('spin'); // shows that new articles are on their way
   state.loading = (async () => {
     try {
-      const data = await api(`/api/articles${refresh ? '?refresh=1' : ''}`);
+      const data = await api(`/api/articles${refresh ? '?refresh=1' : poll ? '?sort=1' : ''}`);
       state.items = data.items; state.errors = data.errors; state.pending = data.pending; state.sortError = data.sortError; state.time = Date.now();
       if (!poll) pages.forEach((p) => delete p.dataset.sig); // full re-render applies seen/read styling
       $('#settingsBtn').classList.toggle('alert', !isGuest() && state.errors.length > 0);
@@ -474,18 +478,22 @@ async function loadAll(refresh = false, poll = false) {
       toast(`Couldn't load: ${e.message}`);
     } finally {
       state.loading = null;
+      if (live && !pollTimer) $('#refreshBtn').classList.remove('spin');
     }
   })();
   return state.loading;
 }
+// Opening the app: show the stored articles right away, then fetch and sort what's new (guests only get stored).
+const loadFresh = () => (isGuest() ? loadAll() : loadAll(false, true));
+const openLoad = () => loadAll().then(() => !isGuest() && loadFresh());
 // The server sorts new articles in time-boxed rounds; ask again until it's done.
 let pollTimer, polls = 0;
 function schedulePoll() {
-  clearTimeout(pollTimer);
+  clearTimeout(pollTimer); pollTimer = 0;
   if (!state.pending) { polls = 0; return; }
   if (state.sortError) return; // e.g. no OpenAI credit: don't keep hammering; pull to refresh retries
   if (++polls > 20) return;
-  pollTimer = setTimeout(() => loadAll(false, true), 1500);
+  pollTimer = setTimeout(() => { pollTimer = 0; loadAll(false, true); }, 1500);
 }
 const renderAll = () => pages.forEach((p) => renderPage(p.dataset.cat));
 
@@ -907,7 +915,7 @@ $('#sheetBody').addEventListener('change', async (e) => {
       const { sections, feeds, summary } = await api('/api/import-opml', { method: 'POST', body: await file.text() });
       state.config = { ...state.config, sections, feeds };
       draft = structuredClone(configOf(state.config));
-      buildShell(); renderSheet(); loadAll();
+      buildShell(); renderSheet(); loadFresh(); // fetch and sort the new sources now
       toast(summary.added ? `Added ${summary.added} source${summary.added > 1 ? 's' : ''}${summary.skipped ? ` (${summary.skipped} already there)` : ''}`
                           : `Nothing new — all ${summary.skipped} sources are already there`);
     } catch (err) {
@@ -962,18 +970,14 @@ async function commitDraft() {
     const ni = views().findIndex((v) => v.id === currentId);
     state.index = ni >= 0 ? ni : 0;
     buildShell();
-    loadAll(); // the server re-sorts when sections change and fetches new sources
+    loadFresh(); // fetches new sources, and re-sorts when the sections changed
   } catch (e) { toast(`Save failed: ${e.message}`); }
 }
 
 $('#settingsBtn').onclick = openSheet;
 $('#sheetDone').onclick = () => history.back();
 scrim.onclick = () => history.back();
-$('#refreshBtn').onclick = async () => {
-  const b = $('#refreshBtn'); b.classList.add('spin');
-  await loadAll(true);
-  b.classList.remove('spin');
-};
+$('#refreshBtn').onclick = () => loadAll(true); // spins while loading
 
 // Back button / gesture closes overlays.
 addEventListener('popstate', () => {
@@ -1002,7 +1006,7 @@ narrow.addEventListener('change', () => { showDate(); measureHeader(); });
     }
     await Promise.all([pullState(), loadReactions()]); // before first render: other devices' seen/read + reactions
     buildShell();
-    loadAll();
+    openLoad();
   } catch (e) {
     if (!$('#login')) pager.innerHTML = `<section class="page"><div class="empty"><div class="big">⚠️</div>Can't reach the server.<br>${esc(e.message)}</div></section>`;
   }
