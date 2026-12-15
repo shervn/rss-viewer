@@ -525,8 +525,9 @@ function dayLabel(ts) {
 }
 
 const FOOTER = `<footer class="foot">
-  <p><b>Reader</b> is a calm RSS reader for one person. It keeps only the last 24 hours, and AI sorts every article into a few sections.</p>
-  <p><a href="https://github.com/shervn/rss-viewer" target="_blank" rel="noopener">Open source on GitHub</a> · MIT</p>
+  <p><b>Reader</b> is a minimal RSS reader for one person. It keeps only the last 24 hours, and AI sorts every article into a few sections.
+    No endless feed: once you've read what's here, you're done.</p>
+  <p>© shervn · <a href="https://github.com/shervn/rss-viewer" target="_blank" rel="noopener">Open source on GitHub</a> · MIT</p>
 </footer>`;
 
 function renderPage(catId) {
