@@ -208,6 +208,10 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 .empty { text-align: center; color: var(--muted); padding: 72px 20px; line-height: 1.7; font-family: var(--font-ui); font-size: 15px; }
 .empty .big { display: none; }
 .empty .btn { display: inline-block; margin-top: 18px; }
+.foot { font-family: var(--font-ui); font-size: 12px; line-height: 1.6; color: var(--faint); text-align: center; padding: 28px 12px calc(var(--bottom, 0px) + 20px); border-top: 1px solid var(--line); margin-top: 18px; }
+.foot p { margin: 0 0 4px; }
+.foot b { color: var(--muted); }
+.foot a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
 .errors { font-family: var(--font-ui); font-size: 12px; color: var(--faint); padding: 18px 0; line-height: 1.5; }
 
 /* ------------------------------ reader ------------------------------ */

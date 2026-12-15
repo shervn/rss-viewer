@@ -524,6 +524,11 @@ function dayLabel(ts) {
   return d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
 }
 
+const FOOTER = `<footer class="foot">
+  <p><b>Reader</b> is a calm RSS reader for one person. It keeps only the last 24 hours, and AI sorts every article into a few sections.</p>
+  <p><a href="https://github.com/shervn/rss-viewer" target="_blank" rel="noopener">Open source on GitHub</a> · MIT</p>
+</footer>`;
+
 function renderPage(catId) {
   const page = pages.find((p) => p.dataset.cat === catId) || pager.querySelector(`[data-cat="${CSS.escape(catId)}"]`);
   if (!page) return;
@@ -538,20 +543,20 @@ function renderPage(catId) {
   const sig = [state.seenMode, state.pending, state.sortError, state.errors.length, ...all.map((it) => it.id + (it.tr ? '*' : ''))].join();
   if (page.dataset.sig === sig && inner.firstChild) return;
   page.dataset.sig = sig;
-  const errs = ''; // unreachable sources are shown in Settings (red dot on the button)
+  const foot = FOOTER; // (unreachable sources are shown in Settings, with a red dot on the button)
   const n = state.pending, s = n > 1 ? 's' : '';
   const sorting = !n ? ''
     : state.sortError ? `<div class="errors">Couldn't sort ${n} new article${s}: ${esc(state.sortError)}. Pull down to try again.</div>`
     : `<div class="sorting">${SPIN}${views().length > 1 ? 'Sorting' : 'Translating'} ${n} new article${s}…</div>`;
   inner.querySelectorAll('.card').forEach((c) => seenObserver.unobserve(c));
   if (!all.length) {
-    inner.innerHTML = `${sorting}<div class="empty"><div class="big">🌙</div>Nothing here yet.<br>Pull down to refresh.</div>${errs}`;
+    inner.innerHTML = `${sorting}<div class="empty"><div class="big">🌙</div>Nothing here yet.<br>Pull down to refresh.</div>${foot}`;
     return;
   }
   const items = state.seenMode === 'hide' ? all.filter((it) => !isSeen(it.id)) : all;
   if (!items.length) {
     inner.innerHTML = `${sorting}<div class="empty"><div class="big">✓</div>You're all caught up.<br>
-      <button class="btn" data-seen-mode="dim">Show ${all.length} seen article${all.length > 1 ? 's' : ''}</button></div>${errs}`;
+      <button class="btn" data-seen-mode="dim">Show ${all.length} seen article${all.length > 1 ? 's' : ''}</button></div>${foot}`;
     return;
   }
   let html = sorting, last = '';
@@ -561,7 +566,7 @@ function renderPage(catId) {
     last = label;
     html += cardHtml(it, i, i === 0);
   });
-  inner.innerHTML = html + errs;
+  inner.innerHTML = html + foot;
   inner.querySelectorAll('.card:not(.seen)').forEach((c) => seenObserver.observe(c));
 }
 
