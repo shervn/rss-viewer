@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A calm, mobile-first, self-hosted RSS reader: swipeable categories, per-source translation, synced read state. Runs locally or serverless on AWS.",
+  "description": "A calm, mobile-first, self-hosted RSS reader: AI-sorted sections, per-source translation, synced read state. Runs locally or serverless on AWS.",
   "license": "MIT",
   "repository": {
     "type": "git",

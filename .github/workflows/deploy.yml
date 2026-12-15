@@ -5,7 +5,7 @@
 #   required: APP_PASSWORD, OPENAI_API_KEY, AWS_ROLE_ARN, AWS_REGION
 #   (AWS_ROLE_ARN is the role from aws/github-deploy-role.yaml; GitHub signs in with short-lived
 #    OIDC credentials, so no AWS access keys are stored.)
-#   optional: OPENAI_MODEL, NATIVE_LANGUAGES (e.g. en,de), STACK_NAME (default rss-reader),
+#   optional: PUBLIC_READ (true = read-only access without the password), OPENAI_ADMIN_KEY (shows the real billed OpenAI cost in Settings), OPENAI_MODEL, NATIVE_LANGUAGES (e.g. en,de), STACK_NAME (default rss-reader),
 #             DOMAIN_NAME + HOSTED_ZONE_ID (custom domain such as rss.example.com via Route 53)
 name: Deploy to AWS
 
@@ -26,8 +26,10 @@ jobs:
     env:
       APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_ADMIN_KEY: ${{ secrets.OPENAI_ADMIN_KEY }}
       OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
       NATIVE_LANGUAGES: ${{ secrets.NATIVE_LANGUAGES }}
+      PUBLIC_READ: ${{ secrets.PUBLIC_READ }}
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
       AWS_REGION: ${{ secrets.AWS_REGION }}
       STACK_NAME: ${{ secrets.STACK_NAME }}
@@ -45,7 +47,7 @@ jobs:
           if [ ${#APP_PASSWORD} -lt 8 ]; then echo "::error::APP_PASSWORD must be at least 8 characters"; exit 1; fi
           # SAM parses Key=Value pairs itself; keep values free of whitespace and quotes.
           if [ -n "$DOMAIN_NAME" ] && [ -z "$HOSTED_ZONE_ID" ]; then echo "::error::DOMAIN_NAME is set but HOSTED_ZONE_ID is missing"; exit 1; fi
-          for k in APP_PASSWORD OPENAI_API_KEY OPENAI_MODEL NATIVE_LANGUAGES DOMAIN_NAME HOSTED_ZONE_ID; do
+          for k in APP_PASSWORD OPENAI_API_KEY OPENAI_ADMIN_KEY OPENAI_MODEL NATIVE_LANGUAGES PUBLIC_READ DOMAIN_NAME HOSTED_ZONE_ID; do
             if printf '%s' "${!k}" | grep -q "[[:space:]\"']"; then echo "::error::$k must not contain spaces or quotes"; exit 1; fi
           done
 
@@ -71,6 +73,8 @@ jobs:
         run: |
           params=("OpenAIApiKey=$OPENAI_API_KEY" "AppPassword=$APP_PASSWORD")
           if [ -n "$NATIVE_LANGUAGES" ]; then params+=("NativeLanguages=$NATIVE_LANGUAGES"); fi
+          if [ -n "$PUBLIC_READ" ]; then params+=("PublicRead=$PUBLIC_READ"); fi
+          if [ -n "$OPENAI_ADMIN_KEY" ]; then params+=("OpenAIAdminKey=$OPENAI_ADMIN_KEY"); fi
           if [ -n "$OPENAI_MODEL" ]; then params+=("OpenAIModel=$OPENAI_MODEL"); fi
           if [ -n "$DOMAIN_NAME" ]; then params+=("DomainName=$DOMAIN_NAME" "HostedZoneId=$HOSTED_ZONE_ID"); fi
           sam deploy \

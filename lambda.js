@@ -1,6 +1,7 @@
 // AWS Lambda entry point (API Gateway HTTP API, payload v2 → this handler). Storage is DynamoDB (DYNAMO_TABLE).
 // Top-level await runs once per container during the init phase, so warm requests skip it.
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './lib/app.js';
 import { createDynamoStorage } from './lib/storage-dynamo.js';
@@ -29,6 +30,17 @@ export async function handler(event) {
   });
 
   const type = out.headers?.['Content-Type'] || '';
+  // Gzip larger text responses (the article list is several hundred KB): less to download on a phone.
+  const size = Buffer.byteLength(out.body || '');
+  if (TEXT.test(type) && size > 8192 && /\bgzip\b/.test(headers['accept-encoding'] || '')) {
+    return {
+      statusCode: out.status,
+      headers: { ...out.headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' },
+      ...(out.cookies && { cookies: out.cookies }),
+      body: zlib.gzipSync(out.body).toString('base64'),
+      isBase64Encoded: true,
+    };
+  }
   const binary = Buffer.isBuffer(out.body) && !TEXT.test(type);
   return {
     statusCode: out.status,

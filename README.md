@@ -1,6 +1,6 @@
 # Reader
 
-A calm, mobile-first RSS reader that you host yourself. Your sources live in categories, and you swipe between them. Articles from the last 24 hours, optional machine translation per source, and your read/seen state synced across devices.
+A calm, mobile-first RSS reader that you host yourself. You describe the sections you want (say *Iran*, *Tech & Startups*, *Munich*), and AI files every article from all your sources into the one section it fits best. You swipe between the sections. You get articles from the last 24 hours, optional machine translation per source, and your read/seen state synced across devices.
 
 It's built for one person: one password, your sources, your devices. It runs locally with `npm start`, or serverless on AWS (Lambda + DynamoDB) for cents a month.
 
@@ -13,19 +13,21 @@ It's built for one person: one password, your sources, your devices. It runs loc
 
 ## Features
 
-- **Categories you swipe between.** On a phone you swipe left and right; on desktop you use ← / → or click a tab. The active tab is a pastel chip that slides along.
-- **Only what's recent.** Articles from the last 24 hours, with a 5h / 24h filter. Older articles are dropped, not archived.
-- **Translation per source.** Any source can be shown in English. It uses OpenAI's cheapest model tier (by default the newest `gpt-*-nano`), with headlines in batches and articles on open. Translations are cached for 48 hours, so each one is paid for only once.
+- **Sections sorted by AI.** You name your sections, optionally with a one-line description. Each article lands in exactly one section, decided by its topic and not by its source. There's no "Other": an article that fits none well goes to the closest section. Edit the sections, and the last 24 hours are sorted again.
+- **Swipe between sections.** On a phone you swipe left and right; on desktop you use ← / → or click a tab. The active tab is a pastel chip that slides along.
+- **Only what's recent.** Articles from the last 24 hours. Older articles are dropped, not archived.
+- **Translation per source.** Any source can be shown in English. It uses OpenAI's cheapest model tier (by default the newest `gpt-*-nano`). Headlines are translated in the same AI call that sorts them, and article bodies only when you open them. Summaries aren't translated: for translated sources, cards show just the English headline.
+- **Cost you can see.** Settings shows your OpenAI cost for the last 30 days. With `OPENAI_ADMIN_KEY` it's the real billed amount; otherwise it's an estimate from the tokens the app has used.
 - **Seen and read tracking.** Articles you've scrolled past or opened can be dimmed or hidden, and this syncs across your devices.
-- **👍 / 👎 reactions.** Saved permanently, with a snapshot of the article, so you can use them later, for example for recommendations.
-- **OPML import and export.** On import, an LLM sorts new feeds into your existing categories, and each feed's declared language decides whether it gets translated.
+- **👍 / 👎 reactions.** Saved permanently and separately from everything else, with a full copy of the article (including its body), so you can use them later, for example for recommendations.
+- **OPML import and export.** Import adds the feeds (folders are ignored, since the AI does the sorting), and each feed's declared language decides whether it gets translated.
 - **Made for reading:**
   - a reader view with cleaned-up article HTML,
   - right-to-left text support (e.g. Persian),
   - light and dark themes,
   - pull to refresh,
   - installable as an app (PWA) with an offline app shell.
-- **Private by default.** There's a password login (a signed cookie). Your OpenAI key never reaches the browser.
+- **Private by default.** There's a password login (a signed cookie). Your OpenAI key never reaches the browser. Optionally (`PUBLIC_READ=true`), anyone can read along without the password, but only you can change things or spend AI.
 
 ## Quick start (local)
 
@@ -46,7 +48,7 @@ Fork the repo. Then create a deploy role once, add a few repository secrets, and
 
 The step-by-step guide is in **[DEPLOY.md](DEPLOY.md)**. It takes about 15 minutes.
 
-For one person, it costs about nothing. Lambda and DynamoDB stay inside AWS's always-free tiers. API Gateway is free for the first 12 months, then about $1 per million requests. Translation costs fractions of a cent per day with a nano model.
+For one person, AWS costs about nothing. Lambda and DynamoDB stay inside AWS's always-free tiers, and logs are deleted after 14 days. API Gateway is free for the first 12 months, then about $1 per million requests. Each article is sorted (and its headline translated) once, at roughly $0.03 per 1,000 articles with `gpt-5.4-nano`. So the AI cost depends on how much your feeds publish: around 600 articles a day comes to about $0.60 a month.
 
 ## Configuration
 
@@ -54,9 +56,12 @@ Everything is set through environment variables: `.env` locally, and repository 
 
 | Variable | Default | |
 |---|---|---|
-| `OPENAI_API_KEY` | none | Enables translation and AI-sorted OPML import. |
+| `OPENAI_API_KEY` | none | Enables AI sections and translation. Without it, everything shows in one list. |
+| `OPENAI_ADMIN_KEY` | none | Optional admin key (`sk-admin-…`). Only used to show your real billed OpenAI cost (whole account) in Settings. |
+| `OPENAI_PRICE` | built-in | Price per 1M tokens as `input,cached,output` (e.g. `0.2,0.02,1.25`) for the cost estimate, if your model isn't in the built-in list. |
 | `OPENAI_MODEL` | newest `gpt-*-nano` | Force a specific model. |
 | `NATIVE_LANGUAGES` | `en` | Languages you read, as ISO codes, e.g. `en,de`. Feeds in other languages are marked for translation when added or imported. |
+| `PUBLIC_READ` | `false` | `true` lets anyone read without the password: sections, headlines and articles, as sorted at your last visit. Guests can't change anything, react, sync seen/read, or trigger AI (no sorting or translation on their visits). |
 | `APP_PASSWORD` | none | Login password (at least 8 characters). Optional locally, **required** for deploys. |
 | `PORT` | `8787` | Local port. |
 | `DATA_DIR` | `./data` | Local storage folder. |
@@ -66,17 +71,18 @@ Everything is set through environment variables: `.env` locally, and repository 
 
 | Path | What it does |
 |---|---|
-| `lib/app.js` | All app logic: fetching and parsing feeds, translation, sources, reactions, login. Platform-neutral: plain request in, plain response out. |
-| `lib/storage-file.js` / `lib/storage-dynamo.js` | The same storage interface, as JSON files locally or one DynamoDB table on AWS. |
+| `lib/app.js` | All app logic: fetching and parsing feeds, AI sorting and translation, sources, reactions, login. Platform-neutral: plain request in, plain response out. |
+| `lib/storage-file.js` / `lib/storage-dynamo.js` | The same storage interface, as JSON files locally or two DynamoDB tables on AWS (one for everything else, one for reactions). |
 | `server.js` / `lambda.js` | Thin entry points for `node:http` and for AWS Lambda. |
 | `public/` | The web app (vanilla JS, no build step) and the service worker. |
 | `template.yaml`, `aws/`, `scripts/`, `.github/workflows/` | AWS deployment (SAM), the GitHub OIDC deploy role, and the Lambda packaging. |
 
-Articles themselves are never stored. Feeds are fetched when you open a category and cached in memory for 10 minutes. What's stored:
-- your source list (permanently),
-- translations (48 hours),
-- seen and read ids (3 days),
-- reactions (permanently).
+When you open the app, the server fetches all your feeds (cached in memory for 10 minutes) and stores each new article of the last 24 hours. Then the AI sorts the new ones into your sections, in batches and in time-boxed rounds, so no request runs into API Gateway's 30-second limit. The app polls until everything is sorted. The list response holds no article bodies; a body is fetched from the feed when you open the article. What's stored:
+- your sources and sections (permanently),
+- the last 24 hours of articles: headline, English headline, section, and the summary (each one deleted 24 hours after it was published),
+- translated article bodies, plus seen and read ids (24 hours),
+- OpenAI token counts per day (40 days, for the cost line),
+- reactions, each with a full copy of the article (permanently, in their own table).
 
 ## Good to know
 

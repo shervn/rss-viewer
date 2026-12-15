@@ -94,9 +94,6 @@ h1 {
 @keyframes spin { to { transform: rotate(360deg); } }
 #seenBtn.on { color: var(--text); }
 
-.range { display: flex; gap: 2px; margin-right: 2px; font-family: var(--font-ui); }
-.range button { padding: 4px 8px; border-radius: var(--chip-radius); font-size: 13px; font-weight: 700; color: var(--muted); transition: background-color .2s, color .2s; }
-.range button.on { background: var(--pastel-mint); color: var(--color-text-dark); }
 
 /* tabs: the active one is a pastel chip (like the shervn.com menu), sliding with the swipe */
 .tabs {
@@ -296,6 +293,13 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 .row:last-child { border-bottom: 0; }
 .row .info { flex: 1; min-width: 0; }
 .row .name { font-family: var(--font-text); font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .url { display: block; width: 100%; font: inherit; font-size: 12px; color: var(--faint); background: none; border: 0; border-bottom: 1px dashed transparent; outline: none; padding: 1px 0; text-overflow: ellipsis; }
+.row .url:focus { color: var(--text); border-bottom-color: var(--line); }
+.row.bad { outline: 1.5px solid #e5484d; outline-offset: -1.5px; border-radius: var(--chip-radius); }
+.row .err, .bad-note { color: #e5484d; }
+.row .err { font-size: 12px; }
+.icon-btn { position: relative; }
+.icon-btn.alert::after { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: #e5484d; }
 .row .host { font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tr-toggle { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 9.5px; font-weight: 700; color: var(--faint); letter-spacing: .05em; }
 .switch { position: relative; width: 36px; height: 21px; flex: none; }
@@ -314,6 +318,22 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 .btn.ghost { background: none; color: var(--text); border: 1px solid var(--line); }
 .btn-row { display: flex; gap: 10px; }
 .btn-row > * { flex: 1; text-align: center; text-decoration: none; }
+.group-head h3 { flex: 1; margin: 0; font-family: var(--font-head); font-weight: 700; font-size: 16px; padding: 4px 0; }
+.group .note { font-size: 12.5px; color: var(--muted); line-height: 1.55; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.group .note:last-child { border-bottom: 0; }
+.sec-row { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line); }
+.sec-row:last-child { border-bottom: 0; }
+.sec-row .mini { width: 30px; height: 30px; border-radius: var(--chip-radius); display: grid; place-items: center; color: var(--faint); flex: none; }
+.sec-row .mini svg { width: 16px; height: 16px; }
+.sec-row .mini:active { background: var(--control-hover); }
+.sec-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sec-fields input { font: inherit; background: none; border: 0; outline: none; color: var(--text); padding: 3px 0; width: 100%; }
+.sec-fields .sec-name { font-family: var(--font-text); font-size: 15px; font-weight: 700; }
+.sec-fields .sec-desc { font-size: 13px; color: var(--muted); }
+.usage { font-size: 13px; color: var(--text); line-height: 1.6; padding: 0 2px 14px; }
+.usage span { color: var(--muted); }
+.sorting { display: flex; align-items: center; gap: 7px; font-family: var(--font-ui); font-size: 12.5px; color: var(--muted); padding: 10px 0 4px; }
+.sorting svg { width: 14px; height: 14px; animation: spin .9s linear infinite; }
 .hint { font-size: 13px; color: var(--muted); line-height: 1.6; padding: 0 2px 14px; }
 .hint code { font-size: 12px; }
 
@@ -340,7 +360,6 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
   .brand { gap: 10px; }
   .asterisk { width: 22px; height: 22px; }
   .icon-btn { width: 36px; height: 36px; }
-  .range button { padding: 4px 6px; }
 }
 @media (min-width: 760px) {
   .card .t { font-size: 18.5px; }
@@ -372,7 +391,7 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 
 /* Focus rings only for keyboard use (never left behind after a mouse click). */
 :focus:not(:focus-visible) { outline: none; }
-.tab:focus-visible, .icon-btn:focus-visible, .range button:focus-visible, .react button:focus-visible,
+.tab:focus-visible, .icon-btn:focus-visible, .react button:focus-visible,
 .seg button:focus-visible, .btn:focus-visible, .text-btn:focus-visible, .theme-toggle:focus-visible {
   outline: 2px solid var(--color-bg-band); outline-offset: 2px;
 }

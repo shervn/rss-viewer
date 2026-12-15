@@ -1,13 +1,18 @@
-// Reader — mobile-first RSS client. Categories are horizontal pages (swipe to switch).
+// Reader — mobile-first RSS client. Sections are horizontal pages (swipe to switch); the server's AI
+// puts every article of the last 24h into one of them.
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const state = {
   config: null,
   index: Number(localStorage.getItem('catIndex') || 0),
-  cats: {},            // catId -> { items, errors, loading, time }
-  tr: new Map(),       // original text -> English
-  translating: new Set(),
+  items: null,         // every article of the last 24h (no bodies), each with .section
+  errors: [],
+  pending: 0,          // articles the server hasn't sorted/translated yet
+  loading: null,
+  time: 0,
+  bodies: new Map(),   // article id -> body HTML, fetched on open
+  tr: new Map(),       // original headline -> English (for headlines translated on open)
 };
 const readSet = new Set(JSON.parse(localStorage.getItem('read') || '[]'));
 const saveRead = () => localStorage.setItem('read', JSON.stringify([...readSet].slice(-4000)));
@@ -39,7 +44,10 @@ async function api(path, opts = {}) {
 // Local sets stay the source of truth for instant UI; the server merges ids from every device.
 const pending = { seen: new Set(), read: new Set() };
 let syncTimer;
+// Guests (no password, read-only) keep seen/read on their own device only.
+const isGuest = () => !!state.config?.guest;
 function queueSync(kind, id) {
+  if (isGuest()) return;
   pending[kind].add(id);
   clearTimeout(syncTimer);
   syncTimer = setTimeout(pushState, 2000);
@@ -54,6 +62,7 @@ function pushState(keepalive = false) {
     .catch(() => { body.seen.forEach((id) => pending.seen.add(id)); body.read.forEach((id) => pending.read.add(id)); }); // retry later
 }
 async function pullState() {
+  if (isGuest()) return;
   try {
     const { seen = [], read = [] } = await api('/api/state');
     seen.forEach((id) => seenSet.add(id)); read.forEach((id) => readSet.add(id));
@@ -77,6 +86,7 @@ const THUMB_UP = '<svg viewBox="0 0 24 24"><path d="M7 10v11H4a1 1 0 0 1-1-1v-9a
 const THUMB_DOWN = '<svg viewBox="0 0 24 24"><path d="M17 14V3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3z"/><path d="M17 14l-4.2 7.4a1.9 1.9 0 0 1-3.5-1.3L10 15H4.7a2 2 0 0 1-2-2.4l1.5-7.5A2.5 2.5 0 0 1 6.6 3H17"/></svg>';
 
 function reactHtml(id) {
+  if (isGuest()) return '';
   const v = state.reactions.get(id);
   const btn = (r, icon, label) =>
     `<button data-r="${r}" class="${v === r ? 'on' : ''}" aria-pressed="${v === r}" aria-label="${label}" title="${label}">${icon}</button>`;
@@ -91,7 +101,7 @@ function syncReactionButtons(id) {
 }
 function findItem(id) {
   if (current?.item.id === id) return current.item;
-  for (const s of Object.values(state.cats)) { const it = s.items?.find((x) => x.id === id); if (it) return it; }
+  return state.items?.find((x) => x.id === id);
 }
 async function toggleReaction(item, r) {
   if (!item) return;
@@ -100,13 +110,13 @@ async function toggleReaction(item, r) {
   next ? state.reactions.set(item.id, next) : state.reactions.delete(item.id);
   syncReactionButtons(item.id);
   const feed = feedById(item.feedId);
-  const category = state.config.categories.find((c) => c.feeds.some((f) => f.id === item.feedId))?.name;
+  const section = views().find((v) => v.id === item.section)?.name;
   try {
     await api('/api/reactions', {
       method: 'POST',
       body: JSON.stringify({
         id: item.id, value: next,
-        article: { title: item.title, link: item.link, image: item.image, feedId: item.feedId, feed: feed?.title, category, date: item.date },
+        article: { title: item.title, link: item.link, image: item.image, feedId: item.feedId, feed: feed?.title, section, date: item.date },
       }),
     });
   } catch (e) {
@@ -116,6 +126,7 @@ async function toggleReaction(item, r) {
   }
 }
 async function loadReactions() {
+  if (isGuest()) return;
   try {
     const { reactions = [] } = await api('/api/reactions');
     state.reactions = new Map(reactions.map((r) => [r.id, r.v]));
@@ -133,9 +144,11 @@ function showLogin() {
         <p>${esc(location.host)}</p>
         <input class="field" type="password" name="password" placeholder="Password" autocomplete="current-password" required autofocus>
         <button class="btn" type="submit">Log in</button>
+        ${isGuest() ? '<button class="btn ghost" type="button" id="loginCancel">Just reading</button>' : ''}
         <div class="login-err" aria-live="polite"></div>
       </div>
     </form>`);
+  $('#loginCancel')?.addEventListener('click', () => $('#login').remove());
   $('#login').addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.target, err = $('.login-err', form);
@@ -189,7 +202,11 @@ function ago(ts) {
   return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
-const feedById = (id) => state.config.categories.flatMap((c) => c.feeds).find((f) => f.id === id);
+const feedById = (id) => state.config.feeds.find((f) => f.id === id);
+// The pages: your sections (the AI puts every article into one of them), or one "All" page without sections or AI.
+const views = () => (state.config.sections.length && state.config.translation?.enabled
+  ? state.config.sections
+  : [{ id: 'other', name: 'All' }]);
 const lerp = (a, b, t) => a + (b - a) * t;
 function favicon(feed, item) {
   const host = hostOf(item?.link || feed?.url);
@@ -240,7 +257,7 @@ function measureHeader() {
   document.documentElement.style.setProperty('--header-h', `${$('.topbar').offsetHeight}px`);
 }
 function buildShell() {
-  const cats = state.config.categories;
+  const cats = views();
   tabs.querySelectorAll('.tab').forEach((t) => t.remove());
   pager.innerHTML = '';
   highlighted = -1; // new tab elements: highlight() must run again
@@ -255,13 +272,14 @@ function buildShell() {
     const p = document.createElement('section');
     p.className = 'page'; p.dataset.cat = c.id;
     p.innerHTML = `<div class="ptr">${SPIN}</div><div class="page-inner"></div>`;
-    attachPullToRefresh(p, c.id);
+    attachPullToRefresh(p);
     pager.appendChild(p);
     renderPage(c.id);
     return p;
   });
-  if (!cats.length) {
-    pager.innerHTML = `<section class="page"><div class="empty"><div class="big">📭</div>No sources yet.<br>Tap the sliders icon to add feeds or import OPML.</div></section>`;
+  if (!state.config.feeds.length) {
+    tabEls.forEach((t) => t.remove()); tabEls = []; pages = [];
+    pager.innerHTML = `<section class="page"><div class="empty"><div class="big">📭</div>No sources yet.<br>Tap the sliders icon to add feeds or import OPML,<br>and describe the sections you want.</div></section>`;
   }
   state.index = Math.min(state.index, Math.max(0, cats.length - 1));
   measureHeader();
@@ -310,7 +328,7 @@ function updateIndicator() {
   const j = Math.min(tabEls.length - 1, i + 1);
   const f = Math.max(0, Math.min(1, p - i));
   const a = tabEls[i], b = tabEls[j];
-  // The pill sits behind the tab text and blends between the two categories' pastels while swiping.
+  // The pill sits behind the tab text and blends between the two sections' pastels while swiping.
   indicator.style.width = `${lerp(a.offsetWidth, b.offsetWidth, f)}px`;
   indicator.style.transform = `translateX(${lerp(a.offsetLeft, b.offsetLeft, f)}px)`;
   indicator.style.backgroundColor = mixHex(pastelFor(i), pastelFor(j), f);
@@ -341,7 +359,7 @@ $('#themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme
 // Runs as soon as a swipe passes halfway, so the header never lags behind the page.
 let highlighted = -1;
 function highlight(i, instant) {
-  const cat = state.config.categories[i];
+  const cat = views()[i];
   if (!cat || i === highlighted) return;
   const first = highlighted === -1;
   highlighted = i;
@@ -366,14 +384,9 @@ function setActive(i, force) {
   if (i === state.index && !force) return;
   state.index = i;
   localStorage.setItem('catIndex', i);
-  const cat = state.config.categories[i];
-  if (!cat) return;
+  if (!views()[i]) return;
   highlight(i, force);
-  loadCategory(cat.id);
-  // Warm neighbors so swiping feels instant.
-  setTimeout(() => {
-    [i - 1, i + 1].forEach((k) => state.config.categories[k] && loadCategory(state.config.categories[k].id));
-  }, 600);
+  if (Date.now() - state.time > 5 * 60e3) loadAll(); // one request loads every section
 }
 
 let scrollRaf = 0, settleTimer = 0;
@@ -404,7 +417,7 @@ addEventListener('keydown', (e) => {
 });
 
 /* --------------------------- pull to refresh --------------------------- */
-function attachPullToRefresh(page, catId) {
+function attachPullToRefresh(page) {
   const ptr = $('.ptr', page);
   let y0 = 0, x0 = 0, dy = 0, active = false, decided = false;
   page.addEventListener('touchstart', (e) => {
@@ -433,7 +446,7 @@ function attachPullToRefresh(page, catId) {
     if (dy > 60) {
       ptr.classList.add('go');
       ptr.style.transform = 'translateY(60px)';
-      loadCategory(catId, true).finally(() => {
+      loadAll(true).finally(() => {
         ptr.classList.remove('go');
         ptr.style.opacity = 0; ptr.style.transform = 'translateY(0)';
       });
@@ -444,59 +457,47 @@ function attachPullToRefresh(page, catId) {
 }
 
 /* --------------------------- loading & render --------------------------- */
-async function loadCategory(catId, refresh = false) {
-  const s = (state.cats[catId] ||= { items: null, errors: [], loading: false, time: 0 });
-  if (s.loading) return s.loading;
-  if (!refresh && s.items && Date.now() - s.time < 5 * 60 * 1000) return;
-  const run = (async () => {
+// poll = a follow-up while the server is still sorting: pages then only re-render if their articles changed.
+async function loadAll(refresh = false, poll = false) {
+  if (state.loading) return state.loading;
+  if (refresh) polls = 0;
+  state.loading = (async () => {
     try {
-      const data = await api(`/api/category?id=${encodeURIComponent(catId)}${refresh ? '&refresh=1' : ''}`);
-      s.items = data.items; s.errors = data.errors; s.time = Date.now();
-      for (const it of data.items) if (it.tr) { state.tr.set(it.title, it.tr.title); state.tr.set(it.summary, it.tr.summary); }
-      renderPage(catId);
-      translateCategory(catId);
+      const data = await api(`/api/articles${refresh ? '?refresh=1' : ''}`);
+      state.items = data.items; state.errors = data.errors; state.pending = data.pending; state.sortError = data.sortError; state.time = Date.now();
+      if (!poll) pages.forEach((p) => delete p.dataset.sig); // full re-render applies seen/read styling
+      $('#settingsBtn').classList.toggle('alert', !isGuest() && state.errors.length > 0);
+      renderAll();
+      schedulePoll();
     } catch (e) {
-      if (!s.items) { s.items = []; s.errors = [{ title: 'Network', error: e.message }]; renderPage(catId); }
+      if (!state.items) { state.items = []; state.errors = [{ title: 'Network', error: e.message }]; renderAll(); }
       toast(`Couldn't load: ${e.message}`);
     } finally {
-      s.loading = false;
+      state.loading = null;
     }
   })();
-  s.loading = run;
-  if (!s.items) renderPage(catId);
-  return run;
+  return state.loading;
 }
-
-/* ---------------------------- time window ---------------------------- */
-// The server only keeps the last 24h; the filter narrows that to 5h.
-state.hours = Number(localStorage.getItem('hours')) === 5 ? 5 : 24;
-const inWindow = (items) => (state.hours ? items.filter((it) => it.date && it.date >= Date.now() - state.hours * 3600e3) : items);
-function syncRange() {
-  document.querySelectorAll('#range button').forEach((b) => b.classList.toggle('on', Number(b.dataset.h) === state.hours));
+// The server sorts new articles in time-boxed rounds; ask again until it's done.
+let pollTimer, polls = 0;
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  if (!state.pending) { polls = 0; return; }
+  if (state.sortError) return; // e.g. no OpenAI credit: don't keep hammering; pull to refresh retries
+  if (++polls > 20) return;
+  pollTimer = setTimeout(() => loadAll(false, true), 1500);
 }
-function setHours(h) {
-  state.hours = h;
-  localStorage.setItem('hours', h);
-  syncRange();
-  for (const p of pages) {
-    renderPage(p.dataset.cat);
-    p.scrollTop = 0;
-    translateCategory(p.dataset.cat);
-  }
-}
-$('#range').addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-h]');
-  if (b) setHours(Number(b.dataset.h));
-});
-syncRange();
+const renderAll = () => pages.forEach((p) => renderPage(p.dataset.cat));
 
 const wantsTr = (item) => !!feedById(item.feedId)?.translate && state.config.translation?.enabled;
-const shown = (text, item) => (wantsTr(item) && state.tr.get(text)) || text;
+// Translated sources show the English headline (done by the server) and no summary: summaries aren't translated.
+const enTitle = (item) => (wantsTr(item) && (item.tr || state.tr.get(item.title))) || '';
 
 function cardHtml(item, i, hero) {
   const feed = feedById(item.feedId);
-  const title = shown(item.title, item), summary = shown(item.summary, item);
-  const translated = wantsTr(item) && state.tr.has(item.title);
+  const title = enTitle(item) || item.title;
+  const summary = wantsTr(item) ? '' : item.summary;
+  const translated = !!enTitle(item);
   const badge = translated ? `<span class="badge">${GLOBE}EN</span>` : '';
   const meta = `<div class="meta">${favicon(feed, item)}<span class="src">${esc(feed?.title || '')}</span><span class="dot"></span><time>${ago(item.date)}</time>${badge}</div>`;
   const cls = `card${readSet.has(item.id) ? ' read' : ''}${isSeen(item.id) ? ' seen' : ''}`;
@@ -527,31 +528,33 @@ function renderPage(catId) {
   const page = pages.find((p) => p.dataset.cat === catId) || pager.querySelector(`[data-cat="${CSS.escape(catId)}"]`);
   if (!page) return;
   const inner = $('.page-inner', page);
-  const s = state.cats[catId];
-  if (!s || !s.items) {
+  if (!state.items) {
     inner.innerHTML = `<div class="skel big"><div class="bx"></div><div class="lines"><div class="ln" style="width:40%"></div><div class="ln"></div><div class="ln" style="width:70%"></div></div></div>` +
       Array.from({ length: 5 }, () => `<div class="skel"><div class="lines"><div class="ln" style="width:35%"></div><div class="ln"></div><div class="ln" style="width:80%"></div></div><div class="bx"></div></div>`).join('');
     return;
   }
-  const errs = s.errors?.length ? `<div class="errors">Couldn't reach: ${s.errors.map((e) => esc(e.title)).join(', ')}</div>` : '';
+  const all = state.items.filter((it) => it.section === catId);
+  // Re-render only when something on this page changed, so polling doesn't disturb reading.
+  const sig = [state.seenMode, state.pending, state.sortError, state.errors.length, ...all.map((it) => it.id + (it.tr ? '*' : ''))].join();
+  if (page.dataset.sig === sig && inner.firstChild) return;
+  page.dataset.sig = sig;
+  const errs = ''; // unreachable sources are shown in Settings (red dot on the button)
+  const n = state.pending, s = n > 1 ? 's' : '';
+  const sorting = !n ? ''
+    : state.sortError ? `<div class="errors">Couldn't sort ${n} new article${s}: ${esc(state.sortError)}. Pull down to try again.</div>`
+    : `<div class="sorting">${SPIN}${views().length > 1 ? 'Sorting' : 'Translating'} ${n} new article${s}…</div>`;
   inner.querySelectorAll('.card').forEach((c) => seenObserver.unobserve(c));
-  if (!s.items.length) {
-    inner.innerHTML = `<div class="empty"><div class="big">🌙</div>Nothing here yet.<br>Pull down to refresh.</div>${errs}`;
+  if (!all.length) {
+    inner.innerHTML = `${sorting}<div class="empty"><div class="big">🌙</div>Nothing here yet.<br>Pull down to refresh.</div>${errs}`;
     return;
   }
-  const windowed = inWindow(s.items);
-  const items = state.seenMode === 'hide' ? windowed.filter((it) => !isSeen(it.id)) : windowed;
-  if (windowed.length && !items.length) {
-    inner.innerHTML = `<div class="empty"><div class="big">✓</div>You're all caught up.<br>
-      <button class="btn" data-seen-mode="dim">Show ${windowed.length} seen article${windowed.length > 1 ? 's' : ''}</button></div>${errs}`;
-    return;
-  }
+  const items = state.seenMode === 'hide' ? all.filter((it) => !isSeen(it.id)) : all;
   if (!items.length) {
-    inner.innerHTML = `<div class="empty"><div class="big">🌙</div>Nothing new in the last ${state.hours} hours.<br>
-      ${state.hours === 5 ? '<button class="btn" data-hours="24">Show last 24 hours</button>' : 'Pull down to refresh.'}</div>${errs}`;
+    inner.innerHTML = `${sorting}<div class="empty"><div class="big">✓</div>You're all caught up.<br>
+      <button class="btn" data-seen-mode="dim">Show ${all.length} seen article${all.length > 1 ? 's' : ''}</button></div>${errs}`;
     return;
   }
-  let html = '', last = '';
+  let html = sorting, last = '';
   items.forEach((it, i) => {
     const label = dayLabel(it.date);
     if (i > 0 && label !== last) html += `<div class="section-label">${esc(label)}</div>`;
@@ -601,57 +604,20 @@ function setSeenMode(mode, announce = true) {
   localStorage.setItem('seenMode', mode);
   document.body.dataset.seen = mode;
   syncSeenBtn();
-  for (const p of pages) renderPage(p.dataset.cat); // re-render applies everything seen so far
+  renderAll(); // re-render applies everything seen so far
   if (announce) toast(SEEN_MODES[mode].label);
 }
 $('#seenBtn').onclick = () => setSeenMode(SEEN_MODES[state.seenMode].next);
 syncSeenBtn();
 
-async function translateCategory(catId) {
-  const s = state.cats[catId];
-  if (!s?.items || !state.config.translation?.enabled || state.translating.has(catId)) return;
-  const items = inWindow(s.items).filter((it) => wantsTr(it) && (!state.tr.has(it.title) || !state.tr.has(it.summary)));
-  if (!items.length) return;
-  const texts = [...new Set(items.flatMap((it) => [it.title, it.summary]).filter((t) => t && !state.tr.has(t)))];
-  if (!texts.length) return;
-  state.translating.add(catId);
-  // Swap text in place as each batch arrives, keeping scroll position and images.
-  const page = pages.find((p) => p.dataset.cat === catId);
-  const updateCards = () => {
-    for (const it of items) {
-      if (!state.tr.has(it.title) || (it.summary && !state.tr.has(it.summary))) continue;
-      const card = page?.querySelector(`[data-id="${it.id}"]`);
-      if (!card || $('.badge', card)) continue;
-      const t = $('.t', card), sm = $('.s', card);
-      if (t) { t.textContent = shown(it.title, it); t.classList.add('swap'); }
-      if (sm) { sm.textContent = shown(it.summary, it); sm.classList.add('swap'); }
-      $('.meta', card).insertAdjacentHTML('beforeend', `<span class="badge">${GLOBE}EN</span>`);
-    }
-  };
-  try {
-    // Visible-first order: the list is newest-first, so earlier texts are the ones on screen.
-    await translate(texts, false, (part, res) => {
-      part.forEach((t, i) => state.tr.set(t, res[i]));
-      updateCards();
-    });
-  } catch (e) {
-    toast(`Translation failed: ${e.message}`);
-  } finally {
-    state.translating.delete(catId);
-  }
-}
-
 pager.addEventListener('click', (e) => {
   const rb = e.target.closest('.react button');
   if (rb) return toggleReaction(findItem(rb.closest('.react').dataset.id), rb.dataset.r);
-  const widen = e.target.closest('[data-hours]');
-  if (widen) return setHours(Number(widen.dataset.hours));
   const seenMode = e.target.closest('[data-seen-mode]');
   if (seenMode) return setSeenMode(seenMode.dataset.seenMode);
   const card = e.target.closest('.card');
   if (!card) return;
-  const catId = card.closest('.page').dataset.cat;
-  const item = state.cats[catId]?.items?.find((it) => it.id === card.dataset.id);
+  const item = findItem(card.dataset.id);
   if (item) openReader(item, card);
 });
 
@@ -660,7 +626,7 @@ const reader = $('#reader');
 let current = null;
 
 function openReader(item, card) {
-  current = { item, mode: wantsTr(item) ? 'en' : 'orig', translated: null };
+  current = { item, mode: wantsTr(item) && !isGuest() ? 'en' : 'orig', translated: null, content: state.bodies.get(item.id) ?? null };
   readSet.add(item.id); saveRead(); queueSync('read', item.id);
   card?.classList.add('read');
   $('#openBtn').href = item.link || '#';
@@ -668,7 +634,23 @@ function openReader(item, card) {
   renderArticle();
   reader.classList.add('open'); reader.setAttribute('aria-hidden', 'false');
   history.pushState({ overlay: 'reader' }, '');
-  if (current.mode === 'en') translateArticle();
+  if (current.content == null) loadBody(current);
+  else if (current.mode === 'en') translateArticle();
+}
+// Bodies aren't in the list response (it stays small); fetch one when its article is opened.
+async function loadBody(ctx) {
+  try {
+    const { content } = await api(`/api/article?id=${encodeURIComponent(ctx.item.id)}`);
+    ctx.content = content;
+    if (state.bodies.size > 200) state.bodies.clear();
+    state.bodies.set(ctx.item.id, content);
+  } catch (e) {
+    ctx.content = ctx.item.summary || '';
+    toast(e.message);
+  }
+  if (current !== ctx) return;
+  renderArticle();
+  if (ctx.mode === 'en') translateArticle();
 }
 function closeReader() {
   reader.classList.remove('open'); reader.setAttribute('aria-hidden', 'true');
@@ -679,12 +661,12 @@ function renderArticle() {
   const { item, mode } = current;
   const feed = feedById(item.feedId);
   const en = mode === 'en';
-  const canTr = state.config.translation?.enabled;
+  const canTr = state.config.translation?.enabled && !isGuest();
   const seg = $('#langSeg');
   seg.hidden = !canTr;
   seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
 
-  const title = en ? state.tr.get(item.title) || current.translatedTitle || item.title : item.title;
+  const title = en || isGuest() ? enTitle(item) || item.title : item.title;
   const date = item.date ? new Date(item.date).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const art = $('#article');
   art.innerHTML = `
@@ -695,27 +677,28 @@ function renderArticle() {
       ${item.author ? `<div class="a-byline">By ${esc(item.author)}</div>` : ''}
       ${reactHtml(item.id)}
     </div>
-    ${en && !current.translated ? `<div class="a-note busy">${SPIN}Translating to English…</div>` : ''}
+    ${current.content == null ? `<div class="a-note busy">${SPIN}Loading…</div>`
+      : en && !current.translated ? `<div class="a-note busy">${SPIN}Translating to English…</div>` : ''}
     ${en && current.translated ? `<div class="a-note">${GLOBE}Machine-translated to English</div>` : ''}
     <div class="prose" dir="auto"></div>
     ${item.link ? `<a class="read-original" href="${esc(item.link)}" target="_blank" rel="noopener">Read full article <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>` : ''}`;
-  const body = en && current.translated ? current.translated : sanitize(item.content || item.summary, item.link, item.image);
+  const body = en && current.translated ? current.translated : sanitize(current.content ?? item.summary, item.link, item.image);
   $('.prose', art).appendChild(body.cloneNode ? body.cloneNode(true) : body);
 }
 
 const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption, td, th, dt, dd';
 async function translateArticle() {
   const ctx = current;
-  if (!ctx || ctx.translated || ctx.busy) return;
+  if (!ctx || ctx.translated || ctx.busy || ctx.content == null) return;
   ctx.busy = true;
   try {
     const wrap = document.createElement('div');
-    wrap.appendChild(sanitize(ctx.item.content || ctx.item.summary, ctx.item.link, ctx.item.image));
+    wrap.appendChild(sanitize(ctx.content || ctx.item.summary, ctx.item.link, ctx.item.image));
     let blocks = [...wrap.querySelectorAll(BLOCKS)].filter((el) => !el.querySelector(BLOCKS) && el.textContent.trim());
     if (!blocks.length && wrap.textContent.trim()) blocks = [wrap];
     blocks = blocks.slice(0, 160);
     const [titleOut, ...bodyOut] = await Promise.all([
-      state.tr.get(ctx.item.title) ? Promise.resolve([state.tr.get(ctx.item.title)]) : translate([ctx.item.title]),
+      enTitle(ctx.item) ? Promise.resolve([enTitle(ctx.item)]) : translate([ctx.item.title]),
       blocks.length ? translate(blocks.map((b) => b.innerHTML), true) : Promise.resolve([]),
     ]).then(([t, b]) => [t[0], ...b]);
     state.tr.set(ctx.item.title, titleOut);
@@ -748,7 +731,7 @@ $('#readerClose').onclick = () => history.back();
 $('#shareBtn').onclick = async () => {
   if (!current) return;
   const { item } = current;
-  const title = current.mode === 'en' ? state.tr.get(item.title) || item.title : item.title;
+  const title = current.mode === 'en' ? enTitle(item) || item.title : item.title;
   try {
     if (navigator.share) await navigator.share({ title, url: item.link });
     else { await navigator.clipboard.writeText(item.link); toast('Link copied'); }
@@ -778,9 +761,11 @@ $('#shareBtn').onclick = async () => {
 const sheet = $('#sheet'), scrim = $('#scrim');
 let draft = null;
 
+const configOf = (c) => ({ sections: c.sections, feeds: c.feeds });
 function openSheet() {
-  draft = structuredClone(state.config.categories);
+  draft = structuredClone(configOf(state.config));
   renderSheet();
+  loadUsage();
   sheet.classList.add('open'); scrim.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
   history.pushState({ overlay: 'sheet' }, '');
 }
@@ -793,43 +778,78 @@ const ICON = {
   up: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
 };
+
+// OpenAI cost of the last 30 days: the real billed amount with an admin key, else an estimate from counted tokens.
+let usage = null;
+const usd = (v) => `$${v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2)}`;
+function usageHtml() {
+  if (!state.config.translation?.enabled) return '';
+  if (!usage) return `<div class="usage">OpenAI, last 30 days: …</div>`;
+  if (usage.error) return `<div class="usage">OpenAI cost unavailable: ${esc(usage.error)}</div>`;
+  const tokens = `${(usage.tokens / 1000).toFixed(usage.tokens < 10000 ? 1 : 0)}k tokens`;
+  const main = usage.billed != null
+    ? `<b>${usd(usage.billed)}</b> billed by OpenAI <span>(whole account)</span>`
+    : `<b>≈ ${usd(usage.estimate)}</b> <span>estimated from ${tokens}${usage.unpriced.length ? `, no price known for ${esc(usage.unpriced.join(', '))}` : ''}</span>`;
+  return `<div class="usage">OpenAI, last 30 days: ${main}${usage.billedError ? `<br><span>Couldn't read billing (${esc(usage.billedError)}); ≈ ${usd(usage.estimate)} estimated</span>` : ''}</div>`;
+}
+async function loadUsage() {
+  if (!state.config.translation?.enabled) return;
+  try { usage = await api('/api/usage'); } catch (e) { usage = { error: e.message }; }
+  const el = $('#sheetBody .usage');
+  if (el) el.outerHTML = usageHtml();
+}
 
 function renderSheet() {
   const trOn = state.config.translation?.enabled;
   const body = $('#sheetBody');
+  const { sections, feeds } = draft;
+  const bad = new Map(state.errors.filter((e) => e.feedId).map((e) => [e.feedId, e.error])); // from the last refresh
   body.innerHTML = `
-    ${trOn ? `<div class="hint">Toggle <b>EN</b> on a source to translate it to English (using ${esc(state.config.translation.model)}). Translations are cached.</div>`
-           : `<div class="hint">Translation is off — add <code>OPENAI_API_KEY=…</code> to .env and restart the server.</div>`}
+    ${trOn ? '' : `<div class="hint">AI is off: add <code>OPENAI_API_KEY=…</code> to .env and restart the server. Without it, everything shows in one list.</div>`}
+    <div class="group" id="sections">
+      <div class="group-head"><h3>Sections</h3><button class="mini" data-act="addsec" aria-label="Add section">${ICON.plus}</button></div>
+      <div class="note">AI puts every article into the one section it fits best. A short description helps it decide.</div>
+      ${sections.map((sec, si) => `
+        <div class="sec-row" data-si="${si}">
+          <div class="sec-fields">
+            <input class="sec-name" value="${esc(sec.name)}" data-act="secname" placeholder="Section name" aria-label="Section name" maxlength="60">
+            <input class="sec-desc" value="${esc(sec.description || '')}" data-act="secdesc" placeholder="What belongs here (optional)" aria-label="Description" maxlength="300">
+          </div>
+          <button class="mini" data-act="secup" aria-label="Move up" ${si === 0 ? 'disabled style="opacity:.3"' : ''}>${ICON.up}</button>
+          <button class="mini" data-act="secdown" aria-label="Move down" ${si === sections.length - 1 ? 'disabled style="opacity:.3"' : ''}>${ICON.down}</button>
+          <button class="mini" data-act="delsec" aria-label="Delete section">${ICON.trash}</button>
+        </div>`).join('')}
+    </div>
     <form class="form" id="addForm">
       <h3>Add a source</h3>
       <input class="field" name="url" type="url" placeholder="https://example.com/feed.xml" required inputmode="url" autocomplete="off">
-      <input class="field" name="cat" list="catList" placeholder="Category" required autocomplete="off">
-      <datalist id="catList">${draft.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist>
       <button class="btn" type="submit">Add source</button>
     </form>
-    ${draft.map((c, ci) => `
-      <div class="group" data-ci="${ci}">
-        <div class="group-head">
-          <input value="${esc(c.name)}" data-act="rename" aria-label="Category name">
-          <button class="mini" data-act="up" aria-label="Move up" ${ci === 0 ? 'disabled style="opacity:.3"' : ''}>${ICON.up}</button>
-          <button class="mini" data-act="down" aria-label="Move down" ${ci === draft.length - 1 ? 'disabled style="opacity:.3"' : ''}>${ICON.down}</button>
-          <button class="mini" data-act="delcat" aria-label="Delete category">${ICON.trash}</button>
-        </div>
-        ${c.feeds.map((f, fi) => `
-          <div class="row" data-fi="${fi}">
-            ${favicon(f)}
-            <div class="info"><div class="name">${esc(f.title)}</div><div class="host">${esc(hostOf(f.url))}</div></div>
-            ${trOn ? `<label class="tr-toggle"><span class="switch"><input type="checkbox" data-act="tr" ${f.translate ? 'checked' : ''}><span></span></span>EN</label>` : ''}
-            <button class="mini" data-act="delfeed" aria-label="Remove">${ICON.trash}</button>
-          </div>`).join('')}
-      </div>`).join('')}
+    <div class="group">
+      <div class="group-head"><h3>Sources${feeds.length ? ` · ${feeds.length}` : ''}</h3></div>
+      ${bad.size ? `<div class="note bad-note">${bad.size} source${bad.size > 1 ? 's' : ''} couldn't be reached on the last refresh (red). Fix the link, or remove the source.</div>` : ''}
+      ${trOn ? `<div class="note">Toggle <b>EN</b> to show a source's headlines and articles in English (${esc(state.config.translation.model)}).</div>` : ''}
+      ${feeds.map((f, fi) => `
+        <div class="row${bad.has(f.id) ? ' bad' : ''}" data-fi="${fi}">
+          ${favicon(f)}
+          <div class="info">
+            <div class="name">${esc(f.title)}</div>
+            <input class="url" data-act="url" value="${esc(f.url)}" type="url" inputmode="url" spellcheck="false" autocomplete="off" aria-label="Feed link of ${esc(f.title)}">
+            ${bad.has(f.id) ? `<div class="err">Couldn't reach: ${esc(bad.get(f.id))}</div>` : ''}
+          </div>
+          ${trOn ? `<label class="tr-toggle"><span class="switch"><input type="checkbox" data-act="tr" ${f.translate ? 'checked' : ''}><span></span></span>EN</label>` : ''}
+          <button class="mini" data-act="delfeed" aria-label="Remove">${ICON.trash}</button>
+        </div>`).join('')}
+    </div>
+    ${usageHtml()}
     <div class="btn-row">
       <label class="btn ghost">Import OPML<input type="file" accept=".opml,.xml,text/xml" id="opmlFile" hidden></label>
       <a class="btn ghost" href="/api/opml" download id="exportBtn">Export OPML</a>
     </div>
     ${state.config.auth ? '<button class="btn ghost" id="logoutBtn" style="width:100%;margin-top:10px">Log out</button>' : ''}
-    <div class="hint" style="padding-top:10px">${trOn ? 'Import files each new feed into the best-matching category above, using AI. ' : ''}The uploaded file isn't kept. Export downloads your current sources as an OPML file.</div>`;
+    <div class="hint" style="padding-top:10px">Import adds the file's feeds (its folders are ignored) and isn't kept. Export downloads your sources as an OPML file.</div>`;
 }
 
 $('#sheetBody').addEventListener('click', async (e) => {
@@ -838,23 +858,35 @@ $('#sheetBody').addEventListener('click', async (e) => {
     location.reload();
     return;
   }
-  if (e.target.closest('#exportBtn') && draft && JSON.stringify(draft) !== JSON.stringify(state.config.categories)) {
+  if (e.target.closest('#exportBtn') && draft && JSON.stringify(draft) !== JSON.stringify(configOf(state.config))) {
     e.preventDefault(); // save pending edits first so the export includes them
     await commitDraft();
-    draft = structuredClone(state.config.categories);
+    draft = structuredClone(configOf(state.config));
     location.href = '/api/opml';
     return;
   }
   const btn = e.target.closest('button[data-act]');
   if (!btn) return;
-  const ci = Number(btn.closest('[data-ci]').dataset.ci);
   const act = btn.dataset.act;
-  if (act === 'up' && ci > 0) [draft[ci - 1], draft[ci]] = [draft[ci], draft[ci - 1]];
-  else if (act === 'down' && ci < draft.length - 1) [draft[ci + 1], draft[ci]] = [draft[ci], draft[ci + 1]];
-  else if (act === 'delcat') { if (!confirm(`Delete “${draft[ci].name}” and its ${draft[ci].feeds.length} sources?`)) return; draft.splice(ci, 1); }
-  else if (act === 'delfeed') draft[ci].feeds.splice(Number(btn.closest('[data-fi]').dataset.fi), 1);
+  const secs = draft.sections;
+  const si = Number(btn.closest('[data-si]')?.dataset.si);
+  if (act === 'addsec') {
+    secs.push({ name: '', description: '' });
+    renderSheet();
+    $(`[data-si="${secs.length - 1}"] .sec-name`)?.focus();
+    return;
+  }
+  if (act === 'secup' && si > 0) [secs[si - 1], secs[si]] = [secs[si], secs[si - 1]];
+  else if (act === 'secdown' && si < secs.length - 1) [secs[si + 1], secs[si]] = [secs[si], secs[si + 1]];
+  else if (act === 'delsec') secs.splice(si, 1);
+  else if (act === 'delfeed') draft.feeds.splice(Number(btn.closest('[data-fi]').dataset.fi), 1);
   else return;
   renderSheet();
+});
+$('#sheetBody').addEventListener('input', (e) => {
+  const el = e.target, si = Number(el.closest('[data-si]')?.dataset.si);
+  if (el.dataset.act === 'secname') draft.sections[si].name = el.value;
+  if (el.dataset.act === 'secdesc') draft.sections[si].description = el.value;
 });
 $('#sheetBody').addEventListener('change', async (e) => {
   const el = e.target;
@@ -862,42 +894,49 @@ $('#sheetBody').addEventListener('change', async (e) => {
     const label = el.closest('label');
     const file = el.files[0];
     el.value = ''; // allow re-selecting the same file
-    label.firstChild.textContent = state.config.translation?.enabled ? 'Sorting with AI…' : 'Importing…';
+    label.firstChild.textContent = 'Importing…';
     label.style.pointerEvents = 'none';
     try {
       await commitDraft();
-      const { categories, summary } = await api('/api/import-opml', { method: 'POST', body: await file.text() });
-      state.config = { ...state.config, categories };
-      draft = structuredClone(categories);
-      state.cats = {};
-      buildShell(); renderSheet();
-      const n = summary.added.length;
-      const perCat = Object.entries(summary.added.reduce((m, a) => ((m[a.category] = (m[a.category] || 0) + 1), m), {}))
-        .map(([c, k]) => `${k} → ${c}`).join(', ');
-      toast(n ? `Added ${n} source${n > 1 ? 's' : ''}: ${perCat}${summary.skipped ? ` (${summary.skipped} already there)` : ''}`
-              : `Nothing new — all ${summary.skipped} sources are already there`);
+      const { sections, feeds, summary } = await api('/api/import-opml', { method: 'POST', body: await file.text() });
+      state.config = { ...state.config, sections, feeds };
+      draft = structuredClone(configOf(state.config));
+      buildShell(); renderSheet(); loadAll();
+      toast(summary.added ? `Added ${summary.added} source${summary.added > 1 ? 's' : ''}${summary.skipped ? ` (${summary.skipped} already there)` : ''}`
+                          : `Nothing new — all ${summary.skipped} sources are already there`);
     } catch (err) {
       toast(err.message);
       renderSheet();
     }
     return;
   }
-  const ci = Number(el.closest('[data-ci]')?.dataset.ci);
-  if (el.dataset.act === 'rename') draft[ci].name = el.value.trim() || draft[ci].name;
-  if (el.dataset.act === 'tr') draft[ci].feeds[Number(el.closest('[data-fi]').dataset.fi)].translate = el.checked;
+  if (el.dataset.act === 'tr') draft.feeds[Number(el.closest('[data-fi]').dataset.fi)].translate = el.checked;
+  if (el.dataset.act === 'url') {
+    const feed = draft.feeds[Number(el.closest('[data-fi]').dataset.fi)];
+    const url = el.value.trim();
+    if (!url || url === feed.url) { el.value = feed.url; return; }
+    el.disabled = true;
+    try {
+      await api(`/api/probe?url=${encodeURIComponent(url)}`); // only keep links that work
+      feed.url = url;
+      state.errors = state.errors.filter((e) => e.feedId !== feed.id);
+      toast(`Link updated: ${feed.title}`);
+    } catch (err) {
+      toast(`That link doesn't work: ${err.message}`);
+    }
+    renderSheet();
+  }
 });
 $('#sheetBody').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.target, btn = $('button', form);
-  const url = form.url.value.trim(), catName = form.cat.value.trim();
+  const url = form.url.value.trim();
   btn.disabled = true; btn.textContent = 'Checking feed…';
   try {
+    if (draft.feeds.some((f) => f.url === url)) throw new Error('Already one of your sources');
     const info = await api(`/api/probe?url=${encodeURIComponent(url)}`);
-    let cat = draft.find((c) => c.name.toLowerCase() === catName.toLowerCase());
-    if (!cat) draft.push((cat = { id: `${catName.toLowerCase().replace(/[^\w]+/g, '-')}-${Date.now().toString(36)}`, name: catName, feeds: [] }));
-    if (cat.feeds.some((f) => f.url === url)) throw new Error('Already in this category');
     const lang = (info.language || '').toLowerCase();
-    cat.feeds.push({ title: info.title || hostOf(url), url, translate: !!lang && !(state.config.translation?.native || ['en']).some((n) => lang === n || lang.startsWith(n + '-')) });
+    draft.feeds.push({ title: info.title || hostOf(url), url, translate: !!lang && !(state.config.translation?.native || ['en']).some((n) => lang === n || lang.startsWith(n + '-')) });
     renderSheet();
     toast(`Added ${info.title || url}`);
   } catch (err) {
@@ -907,17 +946,17 @@ $('#sheetBody').addEventListener('submit', async (e) => {
 });
 
 async function commitDraft() {
-  const next = draft; draft = null;
-  if (JSON.stringify(next) === JSON.stringify(state.config.categories)) return;
-  const before = Object.fromEntries(state.config.categories.map((c) => [c.id, JSON.stringify(c.feeds)]));
-  const currentId = state.config.categories[state.index]?.id;
+  const next = { sections: draft.sections.filter((s) => s.name.trim()), feeds: draft.feeds };
+  draft = null;
+  if (JSON.stringify(next) === JSON.stringify(configOf(state.config))) return;
+  const currentId = views()[state.index]?.id;
   try {
-    const saved = await api('/api/config', { method: 'PUT', body: JSON.stringify({ categories: next }) });
+    const saved = await api('/api/config', { method: 'PUT', body: JSON.stringify(next) });
     state.config = { ...state.config, ...saved };
-    for (const c of saved.categories) if (before[c.id] !== JSON.stringify(c.feeds)) delete state.cats[c.id];
-    const ni = saved.categories.findIndex((c) => c.id === currentId);
+    const ni = views().findIndex((v) => v.id === currentId);
     state.index = ni >= 0 ? ni : 0;
     buildShell();
+    loadAll(); // the server re-sorts when sections change and fetches new sources
   } catch (e) { toast(`Save failed: ${e.message}`); }
 }
 
@@ -925,10 +964,8 @@ $('#settingsBtn').onclick = openSheet;
 $('#sheetDone').onclick = () => history.back();
 scrim.onclick = () => history.back();
 $('#refreshBtn').onclick = async () => {
-  const cat = state.config.categories[state.index];
-  if (!cat) return;
   const b = $('#refreshBtn'); b.classList.add('spin');
-  await loadCategory(cat.id, true);
+  await loadAll(true);
   b.classList.remove('spin');
 };
 
@@ -951,8 +988,15 @@ narrow.addEventListener('change', () => { showDate(); measureHeader(); });
 (async () => {
   try {
     state.config = await api('/api/config');
+    if (isGuest()) { // the sliders button becomes "Log in"
+      const b = $('#settingsBtn');
+      b.setAttribute('aria-label', 'Log in'); b.title = 'Log in';
+      b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l4 4-4 4M14 12H4"/></svg>';
+      b.onclick = showLogin;
+    }
     await Promise.all([pullState(), loadReactions()]); // before first render: other devices' seen/read + reactions
     buildShell();
+    loadAll();
   } catch (e) {
     if (!$('#login')) pager.innerHTML = `<section class="page"><div class="empty"><div class="big">⚠️</div>Can't reach the server.<br>${esc(e.message)}</div></section>`;
   }
@@ -960,7 +1004,8 @@ narrow.addEventListener('change', () => { showDate(); measureHeader(); });
 setInterval(() => { // keep relative times fresh
   document.querySelectorAll('.card time').forEach((t) => {
     const id = t.closest('.card').dataset.id;
-    for (const s of Object.values(state.cats)) { const it = s.items?.find((x) => x.id === id); if (it) { t.textContent = ago(it.date); break; } }
+    const it = findItem(id);
+    if (it) t.textContent = ago(it.date);
   });
 }, 60000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

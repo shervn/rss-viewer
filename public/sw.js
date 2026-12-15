@@ -1,5 +1,5 @@
 // Network-first app shell cache so the reader opens offline but always updates when online.
-const CACHE = 'reader-v16';
+const CACHE = 'reader-v21';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/icon.svg', '/manifest.webmanifest', '/fonts/Onest.ttf'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
@@ -15,7 +15,7 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.startsWith('/api/')) {
     // Last good API response as an offline fallback.
     e.respondWith(fetch(e.request).then((r) => {
-      if (r.ok && (url.pathname === '/api/category' || url.pathname === '/api/config')) {
+      if (r.ok && (url.pathname === '/api/articles' || url.pathname === '/api/article' || url.pathname === '/api/config')) {
         const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy));
       }
       return r;

@@ -3,6 +3,7 @@
 import http from 'node:http';
 import fss from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './lib/app.js';
@@ -48,8 +49,12 @@ http.createServer(async (req, res) => {
       ip: req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress,
       secure: req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted,
     });
-    res.writeHead(out.status, { ...out.headers, ...(out.cookies && { 'Set-Cookie': out.cookies }) });
-    res.end(out.body);
+    const headers = { ...out.headers, ...(out.cookies && { 'Set-Cookie': out.cookies }) };
+    const gzip = /^(text\/|application\/json)/.test(out.headers?.['Content-Type'] || '') && Buffer.byteLength(out.body || '') > 8192
+      && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    if (gzip) Object.assign(headers, { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
+    res.writeHead(out.status, headers);
+    res.end(gzip ? zlib.gzipSync(out.body) : out.body);
   } catch (e) {
     console.error('[http]', e.message);
     if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -66,5 +71,5 @@ http.createServer(async (req, res) => {
   console.log(`RSS reader running:\n  Local:   http://localhost:${PORT}\n  Network: ${lan ? `http://${lan}:${PORT}` : '(none)'}`);
   console.log(`Storage: ${storage.kind}${process.env.DYNAMO_TABLE ? ` (${process.env.DYNAMO_TABLE})` : ''}`);
   console.log(`Translation: ${app.info.translation ? `enabled (${app.info.model})` : 'DISABLED — no OPENAI_API_KEY found in .env'}`);
-  if (app.info.auth) console.log('Login: password required');
+  if (app.info.auth) console.log(app.info.publicRead ? 'Login: password to change things; reading is open to everyone' : 'Login: password required');
 });

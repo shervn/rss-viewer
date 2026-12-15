@@ -124,6 +124,17 @@ Resources:
                 Effect: Allow
                 Action: dynamodb:*
                 Resource: !Sub arn:${AWS::Partition}:dynamodb:*:${AWS::AccountId}:table/${AppStackName}-*
+              # The function's log group (14-day retention).
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogGroup, logs:DeleteLogGroup, logs:PutRetentionPolicy, logs:DeleteRetentionPolicy, logs:TagResource, logs:UntagResource, logs:ListTagsForResource, logs:TagLogGroup, logs:UntagLogGroup, logs:ListTagsLogGroup]
+                Resource:
+                  - !Sub arn:${AWS::Partition}:logs:*:${AWS::AccountId}:log-group:/aws/lambda/${AppStackName}-*
+                  - !Sub arn:${AWS::Partition}:logs:*:${AWS::AccountId}:log-group:/aws/lambda/${AppStackName}-*:*
+              - Sid: LogsRead
+                Effect: Allow
+                Action: logs:DescribeLogGroups
+                Resource: '*'
               - Sid: HttpApi
                 Effect: Allow
                 # TagResource/UntagResource are real IAM actions even though some linters don't list them;

@@ -12,10 +12,20 @@ Parameters:
     Type: String
     NoEcho: true
     Description: OpenAI API key used for translation.
+  PublicRead:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: true = anyone can read without the password (read-only; changes, reactions and translation still need it).
   NativeLanguages:
     Type: String
     Default: en
     Description: Comma-separated ISO codes of languages you read natively (e.g. en,de). Feeds in other languages get translated by default.
+  OpenAIAdminKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: Optional OpenAI admin key (sk-admin-...), only used to show your real billed OpenAI cost in Settings.
   OpenAIModel:
     Type: String
     Default: ''
@@ -35,9 +45,25 @@ Conditions:
     - !Not [!Equals [!Ref HostedZoneId, '']]
 
 Resources:
-  # Sources, translation cache (48h TTL) and seen/read ids (3-day TTL) in one table.
-  # Provisioned 5/5 capacity stays inside DynamoDB's always-free tier (25 RCU / 25 WCU).
+  # Sources (permanent) plus the last 24h of articles, body translations and seen/read ids (TTL).
+  # 20/20 here plus 5/5 for reactions is exactly DynamoDB's always-free tier (25 RCU / 25 WCU per account and region).
   ReaderTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: 20, WriteCapacityUnits: 20 }
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  # 👍 / 👎 with a full copy of each article. No TTL: kept forever, and retained if the stack is deleted.
+  ReactionsTable:
     Type: AWS::DynamoDB::Table
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
@@ -50,7 +76,14 @@ Resources:
       KeySchema:
         - { AttributeName: pk, KeyType: HASH }
         - { AttributeName: sk, KeyType: RANGE }
-      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  # Function logs, deleted after 14 days (Lambda's default log group keeps them forever).
+  ReaderLogs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-reader
+      RetentionInDays: 14
 
   # HTTP API in front of the function: gives the app an HTTPS URL and allows a custom domain.
   ReaderApi:
@@ -65,15 +98,22 @@ Resources:
       Architectures: [arm64]
       MemorySize: 512
       Timeout: 30 # API Gateway's own limit is 30 s; the app keeps requests well below it
+      LoggingConfig:
+        LogGroup: !Ref ReaderLogs
+        LogFormat: Text
       Environment:
         Variables:
           DYNAMO_TABLE: !Ref ReaderTable
+          REACTIONS_TABLE: !Ref ReactionsTable
+          OPENAI_ADMIN_KEY: !Ref OpenAIAdminKey
           APP_PASSWORD: !Ref AppPassword
           OPENAI_API_KEY: !Ref OpenAIApiKey
           OPENAI_MODEL: !Ref OpenAIModel
           NATIVE_LANGUAGES: !Ref NativeLanguages
+          PUBLIC_READ: !Ref PublicRead
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref ReaderTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref ReactionsTable }
       Events:
         AllRequests: # $default route: every path and method goes to the function
           Type: HttpApi
@@ -144,3 +184,5 @@ Outputs:
     Value: !Sub https://${ReaderApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/
   TableName:
     Value: !Ref ReaderTable
+  ReactionsTableName:
+    Value: !Ref ReactionsTable
