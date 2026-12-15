@@ -25,11 +25,22 @@ const saveSeen = () => {
   seenSaveTimer = setTimeout(() => localStorage.setItem('seen', JSON.stringify([...seenSet].slice(-6000))), 400);
 };
 const isSeen = (id) => seenSet.has(id) || readSet.has(id);
+// What the list styles (dims/hides) as seen. It's a snapshot, taken when the app opens, on refresh and
+// when the seen mode changes: never in between, so cards don't dim or vanish while you're reading them.
+let shownSeen = new Set();
+const snapshotSeen = () => { shownSeen = new Set([...seenSet, ...readSet]); };
 state.seenMode = ['show', 'dim', 'hide'].includes(localStorage.getItem('seenMode')) ? localStorage.getItem('seenMode') : 'dim';
 document.body.dataset.seen = state.seenMode;
 
 const pager = $('#pager'), tabs = $('#tabs'), indicator = $('#indicator');
 let pages = [], tabEls = [];
+
+/* ------------------------- last session, for an instant start ------------------------- */
+const cache = {
+  get(k) { try { return JSON.parse(localStorage.getItem(`cache:${k}`)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(`cache:${k}`, JSON.stringify(v)); } catch {} }, // may be full: then just no cache
+  clear() { try { ['config', 'articles'].forEach((k) => localStorage.removeItem(`cache:${k}`)); } catch {} },
+};
 
 /* ------------------------------ API ------------------------------ */
 async function api(path, opts = {}) {
@@ -62,7 +73,7 @@ function pushState(keepalive = false) {
     .catch(() => { body.seen.forEach((id) => pending.seen.add(id)); body.read.forEach((id) => pending.read.add(id)); }); // retry later
 }
 async function pullState() {
-  if (isGuest()) return;
+  if (isGuest()) return [];
   try {
     const { seen = [], read = [] } = await api('/api/state');
     seen.forEach((id) => seenSet.add(id)); read.forEach((id) => readSet.add(id));
@@ -72,7 +83,8 @@ async function pullState() {
     for (const id of seenSet) if (!server.has(id)) pending.seen.add(id);
     for (const id of readSet) if (!server.has(id)) pending.read.add(id);
     pushState();
-  } catch {}
+    return [...server];
+  } catch { return []; }
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') pushState(true); // flush before the app is backgrounded
@@ -459,19 +471,21 @@ function attachPullToRefresh(page) {
 /* --------------------------- loading & render --------------------------- */
 // Plain = what the server has stored, with the sections from the last sort: instant, so the page opens at once.
 // poll = fetch new articles and sort them (also the follow-ups while the server is still sorting): pages then
-// only re-render if their articles changed. refresh = the same, but the server skips its feed cache.
+// only re-render if their articles changed, quietly. refresh = the same, but the server skips its feed cache.
 async function loadAll(refresh = false, poll = false) {
   if (state.loading) return state.loading;
-  if (refresh) polls = 0;
+  if (refresh) { polls = 0; snapshotSeen(); }
   const live = refresh || poll;
   if (live) $('#refreshBtn').classList.add('spin'); // shows that new articles are on their way
   state.loading = (async () => {
     try {
       const data = await api(`/api/articles${refresh ? '?refresh=1' : poll ? '?sort=1' : ''}`);
-      state.items = data.items; state.errors = data.errors; state.pending = data.pending; state.sortError = data.sortError; state.time = Date.now();
-      if (!poll) pages.forEach((p) => delete p.dataset.sig); // full re-render applies seen/read styling
+      state.items = data.items; state.pending = data.pending; state.sortError = data.sortError; state.late = data.late || 0; state.time = Date.now();
+      if (live) state.errors = data.errors; // a stored answer doesn't know which sources failed
+      if (refresh) pages.forEach((p) => delete p.dataset.sig); // full re-render applies seen/read styling
       $('#settingsBtn').classList.toggle('alert', !isGuest() && state.errors.length > 0);
-      renderAll();
+      renderAll(poll);
+      if (live) cache.set('articles', data);
       schedulePoll();
     } catch (e) {
       if (!state.items) { state.items = []; state.errors = [{ title: 'Network', error: e.message }]; renderAll(); }
@@ -483,19 +497,19 @@ async function loadAll(refresh = false, poll = false) {
   })();
   return state.loading;
 }
-// Opening the app: show the stored articles right away, then fetch and sort what's new (guests only get stored).
+// Fetch and sort what's new (guests only ever get what's stored).
 const loadFresh = () => (isGuest() ? loadAll() : loadAll(false, true));
-const openLoad = () => loadAll().then(() => !isGuest() && loadFresh());
 // The server sorts new articles in time-boxed rounds; ask again until it's done.
 let pollTimer, polls = 0;
 function schedulePoll() {
   clearTimeout(pollTimer); pollTimer = 0;
-  if (!state.pending) { polls = 0; return; }
-  if (state.sortError) return; // e.g. no OpenAI credit: don't keep hammering; pull to refresh retries
+  if (!state.pending && !state.late) { polls = 0; return; } // late = slow sources still loading on the server
+  if (state.sortError && !state.late) return; // e.g. no OpenAI credit: don't keep hammering; pull to refresh retries
   if (++polls > 20) return;
   pollTimer = setTimeout(() => { pollTimer = 0; loadAll(false, true); }, 1500);
 }
-const renderAll = () => pages.forEach((p) => renderPage(p.dataset.cat));
+// quiet = an update while reading (a poll): no entrance animation, and the scroll position stays on the same card.
+const renderAll = (quiet = false) => pages.forEach((p) => renderPage(p.dataset.cat, quiet));
 
 const wantsTr = (item) => !!feedById(item.feedId)?.translate && state.config.translation?.enabled;
 // Translated sources show the English headline (done by the server) and no summary: summaries aren't translated.
@@ -508,7 +522,7 @@ function cardHtml(item, i, hero) {
   const translated = !!enTitle(item);
   const badge = translated ? `<span class="badge">${GLOBE}EN</span>` : '';
   const meta = `<div class="meta">${favicon(feed, item)}<span class="src">${esc(feed?.title || '')}</span><span class="dot"></span><time>${ago(item.date)}</time>${badge}</div>`;
-  const cls = `card${readSet.has(item.id) ? ' read' : ''}${isSeen(item.id) ? ' seen' : ''}`;
+  const cls = `card${readSet.has(item.id) ? ' read' : ''}${shownSeen.has(item.id) ? ' seen' : ''}`;
   const img = item.image ? esc(item.image) : '';
   if (hero && img) {
     return `<article class="${cls} hero" data-id="${item.id}" style="--i:${i}">
@@ -538,7 +552,14 @@ const FOOTER = `<footer class="foot">
   <p>© shervn · <a href="https://github.com/shervn/rss-viewer" target="_blank" rel="noopener">Open source on GitHub</a> · MIT</p>
 </footer>`;
 
-function renderPage(catId) {
+function statusHtml() {
+  const n = state.pending, s = n > 1 ? 's' : '';
+  return !n ? ''
+    : state.sortError ? `<div class="errors">Couldn't sort ${n} new article${s}: ${esc(state.sortError)}. Pull down to try again.</div>`
+    : `<div class="sorting">${SPIN}${views().length > 1 ? 'Sorting' : 'Translating'} ${n} new article${s}…</div>`;
+}
+
+function renderPage(catId, quiet = false) {
   const page = pages.find((p) => p.dataset.cat === catId) || pager.querySelector(`[data-cat="${CSS.escape(catId)}"]`);
   if (!page) return;
   const inner = $('.page-inner', page);
@@ -548,21 +569,32 @@ function renderPage(catId) {
     return;
   }
   const all = state.items.filter((it) => it.section === catId);
-  // Re-render only when something on this page changed, so polling doesn't disturb reading.
-  const sig = [state.seenMode, state.pending, state.sortError, state.errors.length, ...all.map((it) => it.id + (it.tr ? '*' : ''))].join();
-  if (page.dataset.sig === sig && inner.firstChild) return;
+  // Re-render only when this page's articles changed, so polling doesn't disturb reading.
+  // The "Sorting n articles…" line changes on every poll: it's updated in place.
+  const sig = [state.seenMode, ...all.map((it) => it.id + (it.tr ? '*' : ''))].join();
+  const status = statusHtml();
+  if (page.dataset.sig === sig && inner.firstChild) {
+    const el = $('.status', inner);
+    if (el && el.innerHTML !== status) el.innerHTML = status;
+    return;
+  }
   page.dataset.sig = sig;
   const foot = FOOTER; // (unreachable sources are shown in Settings, with a red dot on the button)
-  const n = state.pending, s = n > 1 ? 's' : '';
-  const sorting = !n ? ''
-    : state.sortError ? `<div class="errors">Couldn't sort ${n} new article${s}: ${esc(state.sortError)}. Pull down to try again.</div>`
-    : `<div class="sorting">${SPIN}${views().length > 1 ? 'Sorting' : 'Translating'} ${n} new article${s}…</div>`;
+  const sorting = `<div class="status">${status}</div>`;
+  // Keep the card at the top of the screen where it is, even if new articles arrive above it.
+  let anchor = null;
+  if (quiet && page.scrollTop > 0) {
+    const top = page.getBoundingClientRect().top;
+    const c = [...inner.querySelectorAll('.card')].find((el) => el.getBoundingClientRect().bottom > top);
+    if (c) anchor = { id: c.dataset.id, y: c.getBoundingClientRect().top };
+  }
+  inner.classList.toggle('quiet', quiet);
   inner.querySelectorAll('.card').forEach((c) => seenObserver.unobserve(c));
   if (!all.length) {
     inner.innerHTML = `${sorting}<div class="empty"><div class="big">🌙</div>Nothing here yet.<br>Pull down to refresh.</div>${foot}`;
     return;
   }
-  const items = state.seenMode === 'hide' ? all.filter((it) => !isSeen(it.id)) : all;
+  const items = state.seenMode === 'hide' ? all.filter((it) => !shownSeen.has(it.id)) : all;
   if (!items.length) {
     inner.innerHTML = `${sorting}<div class="empty"><div class="big">✓</div>You're all caught up.<br>
       <button class="btn" data-seen-mode="dim">Show ${all.length} seen article${all.length > 1 ? 's' : ''}</button></div>${foot}`;
@@ -576,7 +608,11 @@ function renderPage(catId) {
     html += cardHtml(it, i, i === 0);
   });
   inner.innerHTML = html + foot;
-  inner.querySelectorAll('.card:not(.seen)').forEach((c) => seenObserver.observe(c));
+  if (anchor) {
+    const c = inner.querySelector(`.card[data-id="${CSS.escape(anchor.id)}"]`);
+    if (c) page.scrollTop += c.getBoundingClientRect().top - anchor.y;
+  }
+  inner.querySelectorAll('.card').forEach((c) => { if (!isSeen(c.dataset.id)) seenObserver.observe(c); });
 }
 
 /* ------------------------------ seen tracking ------------------------------ */
@@ -618,6 +654,7 @@ function setSeenMode(mode, announce = true) {
   localStorage.setItem('seenMode', mode);
   document.body.dataset.seen = mode;
   syncSeenBtn();
+  snapshotSeen();
   renderAll(); // re-render applies everything seen so far
   if (announce) toast(SEEN_MODES[mode].label);
 }
@@ -869,6 +906,7 @@ function renderSheet() {
 $('#sheetBody').addEventListener('click', async (e) => {
   if (e.target.closest('#logoutBtn')) {
     await fetch('/api/logout', { method: 'POST' });
+    cache.clear();
     location.reload();
     return;
   }
@@ -995,20 +1033,42 @@ const showDate = () => {
 };
 showDate();
 narrow.addEventListener('change', () => { showDate(); measureHeader(); });
+function setupGuest() { // the sliders button becomes "Log in"
+  if (!isGuest()) return;
+  const b = $('#settingsBtn');
+  b.setAttribute('aria-label', 'Log in'); b.title = 'Log in';
+  b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l4 4-4 4M14 12H4"/></svg>';
+  b.onclick = showLogin;
+}
+// Start: show the last session's list at once (from this device), then what the server has stored
+// (fast), then the full update with fresh feeds and sorting.
 (async () => {
-  try {
-    state.config = await api('/api/config');
-    if (isGuest()) { // the sliders button becomes "Log in"
-      const b = $('#settingsBtn');
-      b.setAttribute('aria-label', 'Log in'); b.title = 'Log in';
-      b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l4 4-4 4M14 12H4"/></svg>';
-      b.onclick = showLogin;
-    }
-    await Promise.all([pullState(), loadReactions()]); // before first render: other devices' seen/read + reactions
+  snapshotSeen();
+  const cachedConfig = cache.get('config'), cachedArticles = cache.get('articles');
+  if (cachedConfig) {
+    state.config = cachedConfig; setupGuest();
+    if (cachedArticles?.items) Object.assign(state, { items: cachedArticles.items, errors: cachedArticles.errors || [], pending: 0 });
     buildShell();
-    openLoad();
+  }
+  try {
+    // Config and the stored articles side by side; then the full update (fetch + sort) in the background.
+    const configReq = api('/api/config');
+    const storedReq = configReq.then(() => api('/api/articles')).catch(() => null);
+    const prevShell = state.config && JSON.stringify([views(), state.config.feeds.length > 0]);
+    state.config = await configReq;
+    cache.set('config', state.config);
+    setupGuest();
+    const [synced] = await Promise.all([pullState(), loadReactions()]); // other devices' seen/read + reactions
+    synced.forEach((id) => shownSeen.add(id)); // only those: what you're seeing right now doesn't dim yet
+    const stored = await storedReq;
+    if (stored?.items) Object.assign(state, { items: stored.items, pending: 0, time: Date.now() });
+    if (isGuest() && stored) cache.set('articles', stored);
+    if (prevShell !== JSON.stringify([views(), state.config.feeds.length > 0])) buildShell();
+    else { pages.forEach((p) => delete p.dataset.sig); renderAll(true); }
+    if (!isGuest() || !stored) loadFresh();
   } catch (e) {
-    if (!$('#login')) pager.innerHTML = `<section class="page"><div class="empty"><div class="big">⚠️</div>Can't reach the server.<br>${esc(e.message)}</div></section>`;
+    if (state.items) toast(`Offline: showing the last list. ${e.message}`);
+    else if (!$('#login')) pager.innerHTML = `<section class="page"><div class="empty"><div class="big">⚠️</div>Can't reach the server.<br>${esc(e.message)}</div></section>`;
   }
 })();
 setInterval(() => { // keep relative times fresh
