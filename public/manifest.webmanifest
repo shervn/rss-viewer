@@ -1,6 +1,6 @@
 {
-  "name": "Reader",
-  "short_name": "Reader",
+  "name": "Readr",
+  "short_name": "Readr",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#121212",

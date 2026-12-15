@@ -1,4 +1,4 @@
-// Reader — mobile-first RSS client. Sections are horizontal pages (swipe to switch); the server's AI
+// Readr — mobile-first RSS client. Sections are horizontal pages (swipe to switch); the server's AI
 // puts every article of the last 24h into one of them.
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -140,7 +140,7 @@ function showLogin() {
     <form class="login" id="login">
       <div class="login-box">
         ${$('.asterisk').outerHTML}
-        <h2>Reader</h2>
+        <h2>Readr</h2>
         <p>${esc(location.host)}</p>
         <input class="field" type="password" name="password" placeholder="Password" autocomplete="current-password" required autofocus>
         <button class="btn" type="submit">Log in</button>
@@ -366,7 +366,7 @@ function highlight(i, instant) {
   const title = $('#catTitle');
   title.textContent = cat.name;
   if (!first && !reduceMotion.matches) title.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
-  document.title = `${cat.name} · Reader`;
+  document.title = `${cat.name} · Readr`;
   tabEls.forEach((t, k) => {
     t.setAttribute('aria-selected', k === i);
     t.tabIndex = k === i ? 0 : -1; // roving tabindex: only the current tab is in the Tab order
@@ -525,7 +525,7 @@ function dayLabel(ts) {
 }
 
 const FOOTER = `<footer class="foot">
-  <p><b>Reader</b> is a minimal RSS reader for one person. It keeps only the last 24 hours, and AI sorts every article into a few sections.
+  <p><b>Readr</b> is a minimal RSS reader for one person. It keeps only the last 24 hours, and AI sorts every article into a few sections.
     No endless feed: once you've read what's here, you're done.</p>
   <p>© shervn · <a href="https://github.com/shervn/rss-viewer" target="_blank" rel="noopener">Open source on GitHub</a> · MIT</p>
 </footer>`;

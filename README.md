@@ -1,4 +1,4 @@
-# Reader
+# Readr
 
 A calm, mobile-first RSS reader that you host yourself. You describe the sections you want (say *Iran*, *Tech & Startups*, *Munich*), and AI files every article from all your sources into the one section it fits best. You swipe between the sections. You get articles from the last 24 hours, optional machine translation per source, and your read/seen state synced across devices.
 

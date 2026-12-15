@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Lets GitHub Actions in one repository deploy the Reader stack with short-lived credentials (OIDC),
+  Lets GitHub Actions in one repository deploy the Readr stack with short-lived credentials (OIDC),
   so no AWS access keys are stored anywhere. Deploy once, by hand (see DEPLOY.md):
   aws cloudformation deploy --template-file aws/github-deploy-role.yaml --stack-name rss-reader-github-oidc
   --capabilities CAPABILITY_NAMED_IAM --region <region> --parameter-overrides GitHubRepo=<owner>/<repo> ...

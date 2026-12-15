@@ -1,6 +1,6 @@
-# Deploying Reader to AWS
+# Deploying Readr to AWS
 
-GitHub Actions deploys Reader (`.github/workflows/deploy.yml`) to one CloudFormation stack, defined in `template.yaml`. Every push to `main` deploys, and you can also start a deploy by hand under **Actions → Deploy to AWS → Run workflow**.
+GitHub Actions deploys Readr (`.github/workflows/deploy.yml`) to one CloudFormation stack, defined in `template.yaml`. Every push to `main` deploys, and you can also start a deploy by hand under **Actions → Deploy to AWS → Run workflow**.
 
 | Part | AWS service | Cost for one person |
 |---|---|---|
