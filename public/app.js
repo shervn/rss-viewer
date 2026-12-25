@@ -1,4 +1,4 @@
-// Readr — mobile-first RSS client. Sections are horizontal pages (swipe to switch); the server puts every
+// HouRSS — mobile-first RSS client. Sections are horizontal pages (swipe to switch); the server puts every
 // article of the last 24h into one of them (the nearest by embedding). Each account has its own sources,
 // sections, seen/read state and reactions.
 const $ = (s, el = document) => el.querySelector(s);
@@ -146,7 +146,7 @@ async function loadReactions() {
 const GOOGLE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9h-4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.4 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.8l4-3z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8z"/></svg>';
 let authInfo = null;
 const LOGIN_MODES = {
-  signin: { title: 'Sign in', fields: ['email', 'password'], submit: 'Sign in', url: '/api/auth/login' },
+  signin: { title: 'Sign in to start', fields: ['email', 'password'], submit: 'Sign in', url: '/api/auth/login' },
   signup: { title: 'Create an account', fields: ['email', 'newpassword'], submit: 'Create account', url: '/api/auth/signup' },
   confirm: { title: 'Check your email', fields: ['email', 'code'], submit: 'Confirm', url: '/api/auth/confirm', note: 'We sent you a code. Enter it to finish.' },
   forgot: { title: 'Reset your password', fields: ['email'], submit: 'Send code', url: '/api/auth/forgot' },
@@ -158,38 +158,81 @@ const FIELD = {
   newpassword: () => '<input class="field" type="password" name="password" placeholder="Password (8+ characters, Aa1)" autocomplete="new-password" minlength="8" required>',
   code: () => '<input class="field" name="code" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" required>',
 };
+// Signed out: the landing page (what HouRSS is, why, how) with the sign-in card in the hero.
+const WORDMARK = '<span class="wordmark">Hou<span class="rss">RSS</span></span>';
+const WHY = [
+  ['It ends', 'Only the last 24 hours, nothing older. No infinite scroll: read what is there, and you are done for the day.'],
+  ['Your topics, not a feed algorithm', 'You name a few sections, like <i>Iran</i>, <i>AI research</i> or <i>Munich</i>. Every article lands in the one it fits best, whichever outlet wrote it.'],
+  ['Every language', 'Follow sources in Persian, German or anything else, and read their headlines and articles in English.'],
+  ['The open web', 'Plain RSS: any site with a feed, your own list, OPML in and out. No ads, no tracking, no engagement tricks.'],
+];
+const HOW = [
+  ['Add your sources', 'Paste a site or feed link, import an OPML file from another reader, or tap from a list of good suggestions.'],
+  ['Describe your sections', 'A name and a few words each. HouRSS understands topics, so <i>"startups, VC, big tech"</i> is enough.'],
+  ['HouRSS reads every hour', 'Every hour it fetches all sources, files new articles into your sections and translates what you asked for, so it is ready when you open it.'],
+  ['Swipe through, then close it', 'One section per page. 👍 / 👎 what you liked; read articles dim. When the sections are empty, so is your inbox.'],
+];
+function landingHtml() {
+  return `<div class="landing" id="login">
+    <header class="l-top">
+      <div class="l-brand">${$('.asterisk').outerHTML}${WORDMARK}</div>
+      <a class="l-link" href="#how">How it works</a>
+    </header>
+    <section class="l-hero">
+      <div class="l-pitch">
+        <h1>The last 24 hours.<br>Then you're done.</h1>
+        <p>An RSS reader that refreshes every hour, sorts every article into your own sections, translates what you can't read, and ends.</p>
+        <ul class="l-points"><li>Your sources, your topics</li><li>Any language, in English</li><li>No algorithm, no ads</li></ul>
+      </div>
+      <form class="l-card" id="authCard" novalidate></form>
+    </section>
+    <section class="l-section" id="why">
+      <h2>Why HouRSS</h2>
+      <div class="l-grid">${WHY.map(([t, d]) => `<div class="l-tile"><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
+    </section>
+    <section class="l-section" id="how">
+      <h2>How it works</h2>
+      <ol class="l-steps">${HOW.map(([t, d], i) => `<li><span class="l-num">${i + 1}</span><div><h3>${t}</h3><p>${d}</p></div></li>`).join('')}</ol>
+      <a class="btn l-cta" href="#top" id="toTop">Start reading</a>
+    </section>
+    <footer class="foot">
+      <p>${WORDMARK} · a reader you can finish</p>
+      <p><a href="/privacy.html">Privacy</a> · <a href="https://github.com/shervn/rss-viewer" target="_blank" rel="noopener">Open source on GitHub</a> · © shervn</p>
+    </footer>
+  </div>`;
+}
 async function showLogin(mode = 'signin', email = '', message = '') {
   authInfo ||= await fetch('/api/auth/info').then((r) => r.json()).catch(() => ({ google: false }));
   const m = LOGIN_MODES[mode];
-  $('#login')?.remove();
-  document.body.insertAdjacentHTML('beforeend', `
-    <form class="login" id="login" novalidate>
-      <div class="login-box">
-        ${$('.asterisk').outerHTML}
-        <h2>Readr</h2>
-        <p>${esc(m.title)}</p>
-        ${m.note ? `<div class="login-note">${esc(m.note)}</div>` : ''}
-        ${m.fields.map((f) => FIELD[f](email)).join('')}
-        <button class="btn" type="submit">${esc(m.submit)}</button>
-        <div class="login-err" aria-live="polite">${esc(message)}</div>
-        ${mode === 'signin' && authInfo.google ? `<div class="login-or"><span>or</span></div><a class="btn ghost google" href="/auth/google">${GOOGLE_ICON}Continue with Google</a>` : ''}
-        <div class="login-links">
-          ${mode === 'signin' ? '<button type="button" data-mode="signup">Create an account</button><button type="button" data-mode="forgot">Forgot password?</button>' : '<button type="button" data-mode="signin">Back to sign in</button>'}
-          ${mode === 'confirm' ? '<button type="button" data-act="resend">Send the code again</button>' : ''}
-        </div>
-      </div>
-    </form>`);
-  const form = $('#login'), err = $('.login-err', form);
-  (form.querySelector('input:not([value]), input[value=""]') || form.querySelector('input'))?.focus();
-  form.addEventListener('click', async (e) => {
+  if (!$('#login')) {
+    document.body.insertAdjacentHTML('beforeend', landingHtml());
+    document.body.classList.add('signed-out');
+    $('#toTop').onclick = (e) => { e.preventDefault(); $('#login').scrollTo({ top: 0, behavior: 'smooth' }); $('#authCard input')?.focus(); };
+    $('.l-link').onclick = (e) => { e.preventDefault(); $('#how').scrollIntoView({ behavior: 'smooth' }); };
+  }
+  const form = $('#authCard');
+  form.innerHTML = `
+    <h2>${esc(m.title)}</h2>
+    ${m.note ? `<div class="login-note">${esc(m.note)}</div>` : ''}
+    ${mode === 'signin' && authInfo.google ? `<a class="btn ghost google" href="/auth/google">${GOOGLE_ICON}Continue with Google</a><div class="login-or"><span>or with email</span></div>` : ''}
+    ${m.fields.map((f) => FIELD[f](email)).join('')}
+    <button class="btn" type="submit">${esc(m.submit)}</button>
+    <div class="login-err" aria-live="polite">${esc(message)}</div>
+    <div class="login-links">
+      ${mode === 'signin' ? '<button type="button" data-mode="signup">Create an account</button><button type="button" data-mode="forgot">Forgot password?</button>' : '<button type="button" data-mode="signin">Back to sign in</button>'}
+      ${mode === 'confirm' ? '<button type="button" data-act="resend">Send the code again</button>' : ''}
+    </div>`;
+  const err = $('.login-err', form);
+  if (mode !== 'signin' || message) (form.querySelector('input:not([value]), input[value=""]') || form.querySelector('input'))?.focus();
+  form.onclick = async (e) => {
     const b = e.target.closest('button[type=button]');
     if (!b) return;
     if (b.dataset.mode) return showLogin(b.dataset.mode, form.email?.value || email);
     if (b.dataset.act === 'resend') {
       try { await post('/api/auth/resend', { email: form.email.value }); err.textContent = 'Sent. Check your inbox.'; } catch (ex) { err.textContent = ex.message; }
     }
-  });
-  form.addEventListener('submit', async (e) => {
+  };
+  form.onsubmit = async (e) => {
     e.preventDefault();
     if (!form.reportValidity()) return;
     const data = Object.fromEntries(new FormData(form));
@@ -207,7 +250,7 @@ async function showLogin(mode = 'signin', email = '', message = '') {
       err.textContent = ex.message;
       btn.disabled = false;
     }
-  });
+  };
 }
 async function post(url, body) {
   const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -347,7 +390,8 @@ function buildShell() {
   });
   if (!state.config.feeds.length) {
     tabEls.forEach((t) => t.remove()); tabEls = []; pages = [];
-    pager.innerHTML = `<section class="page"><div class="empty"><div class="big">📭</div>No sources yet.<br>Tap the sliders icon to add feeds or import OPML,<br>and describe the sections you want.</div></section>`;
+    pager.innerHTML = `<section class="page"><div class="empty"><div class="big">📭</div><b>Welcome to HouRSS.</b><br>Add a few sources and describe the sections you want.<br>Not sure where to start? Pick from the suggestions.<br><button class="btn" id="startBtn">Choose sources</button></div></section>`;
+    $('#startBtn').onclick = () => { openSheet(); setTimeout(() => $('#suggested')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350); };
   }
   state.index = Math.min(state.index, Math.max(0, cats.length - 1));
   measureHeader();
@@ -434,7 +478,7 @@ function highlight(i, instant) {
   const title = $('#catTitle');
   title.textContent = cat.name;
   if (!first && !reduceMotion.matches) title.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
-  document.title = `${cat.name} · Readr`;
+  document.title = `${cat.name} · HouRSS`;
   tabEls.forEach((t, k) => {
     t.setAttribute('aria-selected', k === i);
     t.tabIndex = k === i ? 0 : -1; // roving tabindex: only the current tab is in the Tab order
@@ -603,7 +647,7 @@ function dayLabel(ts) {
 }
 
 const FOOTER = `<footer class="foot">
-  <p><b>Readr</b> is a minimal RSS reader. It keeps only the last 24 hours, and AI sorts every article into a few sections of your own.
+  <p><b>HouRSS</b> is an RSS reader you can finish. It keeps only the last 24 hours, refreshes every hour, and files every article into a few sections of your own.
     No endless feed: once you've read what's here, you're done.</p>
   <p>© shervn · <a href="https://github.com/shervn/rss-viewer" target="_blank" rel="noopener">Open source on GitHub</a> · MIT</p>
 </footer>`;
@@ -874,6 +918,7 @@ function openSheet() {
   renderSheet();
   loadUsage();
   loadUsers();
+  loadSuggestions();
   sheet.classList.add('open'); scrim.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
   history.pushState({ overlay: 'sheet' }, '');
 }
@@ -926,6 +971,32 @@ async function loadUsers() {
   const el = $('#sheetBody .admin-users');
   if (el) el.outerHTML = usersHtml();
 }
+// Suggested sources: a short, hand-picked catalogue by topic (public/suggested.json). One tap adds a source;
+// languages other than yours are marked for English, like any feed you add.
+let suggestions = null, suggTab = 0;
+function suggestionsHtml() {
+  if (!suggestions?.groups?.length) return '';
+  const g = suggestions.groups[suggTab] || suggestions.groups[0];
+  const have = new Set(draft.feeds.map((f) => f.url));
+  return `<div class="group" id="suggested">
+    <div class="group-head"><h3>Suggested sources</h3></div>
+    <div class="sugg-tabs">${suggestions.groups.map((x, i) => `<button data-act="suggtab" data-i="${i}" class="${i === suggTab ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</div>
+    <div class="note">${esc(g.blurb)}</div>
+    ${g.feeds.map((f, j) => `
+      <div class="row sugg-row">
+        ${favicon(f)}
+        <div class="info"><div class="name">${esc(f.title)}${f.lang !== 'en' ? `<span class="lang">${esc(f.lang)}</span>` : ''}</div><div class="host">${esc(hostOf(f.url))}</div></div>
+        <button class="add" data-act="suggadd" data-j="${j}" ${have.has(f.url) ? 'disabled' : ''}>${have.has(f.url) ? 'Added' : 'Add'}</button>
+      </div>`).join('')}
+  </div>`;
+}
+async function loadSuggestions() {
+  if (suggestions) return;
+  try { suggestions = await fetch('/suggested.json').then((r) => r.json()); } catch { return; }
+  if (draft) { const y = $('#sheetBody').scrollTop; renderSheet(); $('#sheetBody').scrollTop = y; }
+}
+const isNativeLang = (lang) => (state.config.translation?.native || ['en']).some((n) => lang === n || lang.startsWith(n + '-'));
+
 async function loadUsage() {
   if (!state.config.translation?.enabled || !state.config.user?.admin) return;
   try { usage = await api('/api/usage'); } catch (e) { usage = { error: e.message }; }
@@ -959,6 +1030,7 @@ function renderSheet() {
       <input class="field" name="url" type="url" placeholder="https://example.com/feed.xml" required inputmode="url" autocomplete="off">
       <button class="btn" type="submit">Add source</button>
     </form>
+    ${suggestionsHtml()}
     <div class="group">
       <div class="group-head"><h3>Sources${feeds.length ? ` · ${feeds.length}` : ''}</h3></div>
       ${bad.size ? `<div class="note bad-note">${bad.size} source${bad.size > 1 ? 's' : ''} couldn't be reached on the last refresh (red). Fix the link, or remove the source.</div>` : ''}
@@ -977,6 +1049,16 @@ function renderSheet() {
     </div>
     ${usageHtml()}
     ${usersHtml()}
+    <details class="group howto">
+      <summary>How HouRSS works</summary>
+      <ol>
+        <li><b>Add sources</b>: paste a site or feed link, import OPML, or pick suggestions above.</li>
+        <li><b>Describe sections</b>: a name and a few words each, e.g. <i>"Munich: events, city news"</i>.</li>
+        <li><b>Every hour</b> HouRSS fetches all sources and files each new article into the section it fits best.</li>
+        <li><b>Toggle EN</b> on a source to read it in English.</li>
+        <li><b>Swipe</b> between sections, 👍 / 👎 what you liked. Only the last 24 hours are kept, so you can finish.</li>
+      </ol>
+    </details>
     <div class="btn-row">
       <label class="btn ghost">Import OPML<input type="file" accept=".opml,.xml,text/xml" id="opmlFile" hidden></label>
       <a class="btn ghost" href="/api/opml" download id="exportBtn">Export OPML</a>
@@ -1005,6 +1087,16 @@ $('#sheetBody').addEventListener('click', async (e) => {
   const act = btn.dataset.act;
   const secs = draft.sections;
   const si = Number(btn.closest('[data-si]')?.dataset.si);
+  if (act === 'suggtab') { suggTab = Number(btn.dataset.i); }
+  else if (act === 'suggadd') {
+    const f = suggestions.groups[suggTab].feeds[Number(btn.dataset.j)];
+    if (!draft.feeds.some((x) => x.url === f.url)) draft.feeds.push({ title: f.title, url: f.url, translate: !!state.config.translation?.enabled && !isNativeLang(f.lang) });
+    toast(`Added ${f.title}`);
+  }
+  if (act === 'suggtab' || act === 'suggadd') {
+    const y = $('#sheetBody').scrollTop; renderSheet(); $('#sheetBody').scrollTop = y;
+    return;
+  }
   if (act === 'addsec') {
     secs.push({ name: '', description: '' });
     renderSheet();
@@ -1155,4 +1247,36 @@ setInterval(() => { // keep relative times fresh
     if (it) t.textContent = ago(it.date);
   });
 }, 60000);
+/* ------------------------------ analytics (opt-in) ------------------------------ */
+// Google Analytics only when configured (GA_MEASUREMENT_ID) and only after the visitor says yes. No user ids,
+// no article data: page views of the app and the landing page.
+(async () => {
+  authInfo ||= await fetch('/api/auth/info').then((r) => r.json()).catch(() => ({}));
+  const id = authInfo.ga;
+  if (!id) return;
+  const load = () => {
+    const sc = document.createElement('script');
+    sc.async = true; sc.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
+    document.head.appendChild(sc);
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () { dataLayer.push(arguments); };
+    gtag('js', new Date());
+    gtag('config', id, { anonymize_ip: true, page_path: $('#login') ? '/welcome' : '/app' });
+  };
+  let choice = null;
+  try { choice = localStorage.getItem('analytics'); } catch {}
+  if (choice === 'yes') return load();
+  if (choice === 'no') return;
+  document.body.insertAdjacentHTML('beforeend', `<div class="consent" id="consent">
+    <p>May HouRSS count visits with Google Analytics? It sets cookies; nothing you read is sent. <a href="/privacy.html">Privacy</a></p>
+    <div class="c-actions"><button class="btn ghost" data-c="no">No thanks</button><button class="btn" data-c="yes">OK</button></div></div>`);
+  $('#consent').onclick = (e) => {
+    const c = e.target.closest('[data-c]')?.dataset.c;
+    if (!c) return;
+    try { localStorage.setItem('analytics', c); } catch {}
+    $('#consent').remove();
+    if (c === 'yes') load();
+  };
+})();
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

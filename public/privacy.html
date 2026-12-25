@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy · HouRSS</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');</script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <style>
+    body { overflow: auto; }
+    main { max-width: 680px; margin: 0 auto; padding: 40px 20px 60px; font-family: var(--font-text); line-height: 1.65; }
+    h1 { font-family: var(--font-head); font-weight: 900; font-size: 34px; margin: 0 0 6px; }
+    h2 { font-family: var(--font-head); font-size: 19px; margin: 28px 0 6px; }
+    p, li { color: var(--text); font-size: 15.5px; }
+    .muted { color: var(--muted); }
+    a { text-underline-offset: 2px; }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="/">← <span class="wordmark">Hou<span class="rss">RSS</span></span></a></p>
+  <h1>Privacy</h1>
+  <p class="muted">Last updated 25 December 2026.</p>
+
+  <p>HouRSS is a small RSS reader run by Shervin Dehghani (shervn). This page says what it stores and why. Questions: <a href="mailto:shervin.dehghani@gmail.com">shervin.dehghani@gmail.com</a>.</p>
+
+  <h2>Your account</h2>
+  <p>Accounts are handled by Amazon Cognito (AWS, Frankfurt region). We keep your email address and, if you sign in with Google, the basic profile Google shares (name, email). Passwords are never seen by HouRSS: Cognito checks them.</p>
+
+  <h2>What HouRSS stores</h2>
+  <ul>
+    <li>Your sources and sections, until you change them or delete your account.</li>
+    <li>Which articles you have seen or read: kept for 24 hours.</li>
+    <li>Your 👍 / 👎, with a copy of the article you reacted to: kept until you undo them or delete your account. They may be used to improve sorting and suggestions for you.</li>
+    <li>When you last visited and how many sources you follow, so the operator can keep costs in check.</li>
+  </ul>
+  <p>Everything is stored in AWS (DynamoDB, Frankfurt). Articles themselves come from the public feeds you follow and are deleted 24 hours after they were published.</p>
+
+  <h2>AI processing</h2>
+  <p>Headlines and summaries of articles (not anything about you) are sent to OpenAI to sort them into sections and to translate them. OpenAI does not use API data to train its models.</p>
+
+  <h2>Analytics</h2>
+  <p>If you agree in the banner, HouRSS uses Google Analytics to count visits. It sets cookies and receives your IP address (anonymized) and browser details, but nothing about what you read. If you say no, Analytics is never loaded. To change your mind, clear this site's data in your browser.</p>
+
+  <h2>Other services</h2>
+  <p>Source icons come from Google's favicon service, which sees the domains of your sources. Fonts come from Google Fonts.</p>
+
+  <h2>Deleting your data</h2>
+  <p>Email us from the address you signed up with and we delete your account and everything stored for it.</p>
+</main>
+</body>
+</html>

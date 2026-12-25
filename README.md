@@ -1,8 +1,10 @@
-# Readr
+# HouRSS
 
-A calm, mobile-first RSS reader that you host yourself, for you and the people you invite. Everyone describes the sections they want (say *Iran*, *Tech & Startups*, *Munich*), and every article from their sources lands in the one section it fits best. You swipe between the sections. You get articles from the last 24 hours, optional machine translation per source, and your read/seen state synced across devices.
+**The last 24 hours. Then you're done.** · [hourss.app](https://hourss.app)
 
-Accounts use AWS Cognito: email + password, or Google. Each account has its own sources, sections, read state and 👍/👎. It runs locally with `npm start` (one user, no login), or serverless on AWS (Lambda + DynamoDB + Cognito) for cents a month.
+HouRSS is an RSS reader you can finish. Every hour it fetches your sources, files each new article into one of *your* sections (say *Iran*, *AI research*, *Munich*), and translates the sources you want in English. It keeps only the last 24 hours, so when you've swiped through your sections, you're done for the day.
+
+Anyone can sign up (email + password, or Google). Each account has its own sources, sections, read state and 👍/👎. It runs on AWS (Lambda + DynamoDB + Cognito) for cents a month, or locally with `npm start` (one user, no login).
 
 <p>
   <img src="docs/screenshots/phone-dark.png" width="250" alt="Category view in dark mode, with Persian headlines">
@@ -13,12 +15,16 @@ Accounts use AWS Cognito: email + password, or Google. Each account has its own 
 
 ## Features
 
+- **Refreshed every hour, for everyone.** A scheduled Lambda fetches every source anyone follows, stores new articles, embeds them and translates headlines, whether or not anybody visits. Opening the app shows what's ready; it still checks for news on top.
 - **Sections by embedding.** Every article is embedded once (`text-embedding-3-small`, 256 dimensions), for everybody. Each section is embedded too: its description plus a dozen example headlines the AI writes for it when you create or edit it. An article goes to your nearest section. So sorting costs no AI call per user, and new users or edited sections never re-process anything. There's no "Other": an article that fits none well goes to the closest section.
 - **Accounts.** Sign up with email (confirmed by a code) or Google, reset a forgotten password, and limit who may join with `ALLOWED_EMAILS`.
+- **A front page that explains itself.** Signed out, you get a landing page: what HouRSS is, why, how it works, and the sign-in card.
+- **Suggested sources.** About 60 hand-picked feeds in five topics (world news, Iran, tech & startups, AI & research, Germany & Munich), one tap each. Edit `public/suggested.json` to change them.
+- **Admin view.** Admins (`ADMIN_EMAILS`) see every account: sources, last visit and the OpenAI cost its visits caused.
 - **Swipe between sections.** On a phone you swipe left and right; on desktop you use ← / → or click a tab. The active tab is a pastel chip that slides along.
 - **Only what's recent.** Articles from the last 24 hours. Older articles are dropped, not archived.
-- **Translation per source.** Any source can be shown in English. It uses OpenAI's cheapest model tier (by default the newest `gpt-*-nano`). Headlines are translated in the same AI call that sorts them, and article bodies only when you open them. Summaries aren't translated: for translated sources, cards show just the English headline.
-- **Cost you can see.** Settings shows your OpenAI cost for the last 30 days. With `OPENAI_ADMIN_KEY` it's the real billed amount; otherwise it's an estimate from the tokens the app has used.
+- **Translation per source.** Any source can be shown in English. It uses OpenAI's cheapest model tier (by default the newest `gpt-*-nano`). Headlines are translated once per article (shared by everyone), and article bodies only when you open them. Summaries aren't translated: for translated sources, cards show just the English headline.
+- **Cost you can see.** Admins see the OpenAI cost of the last 30 days, in total and per user. With `OPENAI_ADMIN_KEY` the total is the real billed amount; otherwise it's an estimate from counted tokens.
 - **Seen and read tracking.** Articles you've scrolled past or opened can be dimmed or hidden, and this syncs across your devices.
 - **👍 / 👎 reactions.** Per user and post, kept permanently in their own table; tap again to undo. One full copy of each post (body and embedding included) is kept with them, for recommendations later.
 - **OPML import and export.** Import adds the feeds (folders are ignored, since the AI does the sorting), and each feed's declared language decides whether it gets translated.
@@ -28,6 +34,7 @@ Accounts use AWS Cognito: email + password, or Google. Each account has its own 
   - light and dark themes,
   - pull to refresh,
   - installable as an app (PWA) with an offline app shell.
+- **Analytics only with consent.** With `GA_MEASUREMENT_ID` set, Google Analytics loads only after a visitor agrees in the banner. See `public/privacy.html`.
 - **Private by default.** Everything needs an account. Sessions are signed cookies; Cognito tokens and your OpenAI key never reach the browser. Feed links can only point to public addresses. Only admins see the OpenAI cost.
 
 ## Quick start (local)
@@ -67,10 +74,11 @@ Everything is set through environment variables: `.env` locally, and repository 
 | `GOOGLE_LOGIN` | `false` | Show "Continue with Google". |
 | `SESSION_SECRET` | none | Signs session cookies (32+ characters). Required with Cognito. |
 | `ALLOWED_EMAILS` | anyone | Comma-separated emails and/or `@domains` that may use the app. |
-| `ADMIN_EMAILS` | none | Who sees the OpenAI cost in Settings. |
+| `ADMIN_EMAILS` | none | Who sees the OpenAI cost and the users table in Settings. |
+| `GA_MEASUREMENT_ID` | none | Google Analytics 4 id (`G-…`), loaded only after consent. |
 | `PORT` | `8787` | Local port. |
 | `DATA_DIR` | `./data` | Local storage folder. |
-| `MULTI_AWS_ROLE_ARN`, `AWS_REGION`, `MULTI_STACK_NAME`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MULTI_DOMAIN_NAME`, `HOSTED_ZONE_ID` | | Deploy settings, see [DEPLOY.md](DEPLOY.md). |
+| `MULTI_AWS_ROLE_ARN`, `AWS_REGION`, `MULTI_STACK_NAME`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MULTI_DOMAIN_NAME`, `MULTI_HOSTED_ZONE_ID` | | Deploy settings, see [DEPLOY.md](DEPLOY.md). |
 
 ## How it works
 
@@ -79,11 +87,11 @@ Everything is set through environment variables: `.env` locally, and repository 
 | `lib/app.js` | All app logic: fetching and parsing feeds, embeddings and per-user sections, translation, sources, reactions. Platform-neutral: plain request in, plain response out. |
 | `lib/auth.js` | Accounts: Cognito email/password and Google (OAuth + PKCE), signed session cookies. |
 | `lib/storage-file.js` / `lib/storage-dynamo.js` | The same storage interface, as JSON files locally or two DynamoDB tables on AWS (one for everything else, one for reactions). |
-| `server.js` / `lambda.js` | Thin entry points for `node:http` and for AWS Lambda. |
-| `public/` | The web app (vanilla JS, no build step) and the service worker. |
+| `server.js` / `lambda.js` | Thin entry points: `node:http` locally (with an hourly timer), and AWS Lambda (`handler` for the API, `hourly` for the schedule). |
+| `public/` | The web app (vanilla JS, no build step): landing page, reader, `suggested.json`, `privacy.html`, the service worker. |
 | `template.yaml`, `aws/`, `scripts/`, `.github/workflows/` | AWS deployment (SAM), the GitHub OIDC deploy role, and the Lambda packaging. |
 
-When you open the app, the server fetches all your feeds (cached in memory for 10 minutes) and stores each new article of the last 24 hours. Then the AI sorts the new ones into your sections, in batches and in time-boxed rounds, so no request runs into API Gateway's 30-second limit. The app polls until everything is sorted. The list response holds no article bodies; a body is fetched from the feed when you open the article. What's stored:
+Every hour a scheduled Lambda fetches every source anyone follows. When you open the app, the server also fetches your feeds (cached in memory for 10 minutes) and stores each new article of the last 24 hours. Then the AI sorts the new ones into your sections, in batches and in time-boxed rounds, so no request runs into API Gateway's 30-second limit. The app polls until everything is sorted. The list response holds no article bodies; a body is fetched from the feed when you open the article. What's stored:
 - your sources and sections (permanently),
 - the last 24 hours of articles: headline, English headline, section, and the summary (each one deleted 24 hours after it was published),
 - translated article bodies, plus seen and read ids (24 hours),

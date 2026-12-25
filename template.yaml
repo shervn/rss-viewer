@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >-
-  Readr (multi-user) - serverless RSS reader with accounts: Cognito (email + password, optional Google),
+  HouRSS - serverless RSS reader with accounts: Cognito (email + password, optional Google),
   Lambda + HTTP API, DynamoDB (shared 24h articles with embeddings, per-user config/state, permanent reactions).
   Everything is in this one stack and its own AWS Resource Group.
 
@@ -45,6 +45,10 @@ Parameters:
     Type: String
     Default: ''
     Description: Optional chat model for translation, e.g. gpt-5.4-nano. Empty = newest cheap nano model.
+  GaMeasurementId:
+    Type: String
+    Default: ''
+    Description: Optional Google Analytics 4 measurement id (G-XXXX). Loaded only after visitors agree.
   DomainName:
     Type: String
     Default: ''
@@ -69,7 +73,7 @@ Resources:
     Type: AWS::ResourceGroups::Group
     Properties:
       Name: !Ref AWS::StackName
-      Description: Readr multi-user backend - all resources of this CloudFormation stack
+      Description: HouRSS backend - all resources of this CloudFormation stack
       ResourceQuery:
         Type: CLOUDFORMATION_STACK_1_0
         Query:
@@ -134,8 +138,8 @@ Resources:
         RecoveryMechanisms: [{ Name: verified_email, Priority: 1 }]
       VerificationMessageTemplate:
         DefaultEmailOption: CONFIRM_WITH_CODE
-        EmailSubject: Your Readr code
-        EmailMessage: 'Your Readr code is {####}'
+        EmailSubject: Your HouRSS code
+        EmailMessage: 'Your HouRSS code is {####}'
 
   # Cognito's hosted OAuth endpoint, used for "Continue with Google": https://<stack>-<account>.auth.<region>.amazoncognito.com
   UserPoolDomain:
@@ -213,6 +217,7 @@ Resources:
           SESSION_SECRET: !Ref SessionSecret
           ALLOWED_EMAILS: !Ref AllowedEmails
           ADMIN_EMAILS: !Ref AdminEmails
+          GA_MEASUREMENT_ID: !Ref GaMeasurementId
           OPENAI_API_KEY: !Ref OpenAIApiKey
           OPENAI_ADMIN_KEY: !Ref OpenAIAdminKey
           OPENAI_MODEL: !Ref OpenAIModel
@@ -220,6 +225,44 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref ReaderTable }
         - DynamoDBCrudPolicy: { TableName: !Ref ReactionsTable }
+
+  # Every hour, for everybody: fetch every source anyone follows, store and embed new articles, translate
+  # headlines. Same code as the web function, longer timeout, no API Gateway in front.
+  HourlyLogs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-hourly
+      RetentionInDays: 14
+
+  HourlyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .aws-build/
+      Handler: lambda.hourly
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      MemorySize: 1024
+      Timeout: 600
+      LoggingConfig:
+        LogGroup: !Ref HourlyLogs
+        LogFormat: Text
+      Environment:
+        Variables:
+          DYNAMO_TABLE: !Ref ReaderTable
+          REACTIONS_TABLE: !Ref ReactionsTable
+          OPENAI_API_KEY: !Ref OpenAIApiKey
+          OPENAI_MODEL: !Ref OpenAIModel
+          NATIVE_LANGUAGES: !Ref NativeLanguages
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ReaderTable }
+      Events:
+        EveryHour:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-hourly
+            ScheduleExpression: rate(1 hour)
+            RetryPolicy: { MaximumRetryAttempts: 0 }
 
   # HTTP API, defined by hand (not as a SAM event) so the Cognito client can name its callback URL
   # without a dependency loop: client → API, function → client, integration → function.

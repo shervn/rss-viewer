@@ -187,6 +187,11 @@ Resources:
                   - cognito-idp:UntagResource
                   - cognito-idp:ListTagsForResource
                 Resource: '*'
+              # The hourly refresh: an EventBridge Scheduler schedule (its role is a "<stack>-*" role above).
+              - Sid: Scheduler
+                Effect: Allow
+                Action: [scheduler:CreateSchedule, scheduler:UpdateSchedule, scheduler:DeleteSchedule, scheduler:GetSchedule, scheduler:TagResource, scheduler:UntagResource, scheduler:ListTagsForResource]
+                Resource: !Sub arn:${AWS::Partition}:scheduler:*:${AWS::AccountId}:schedule/*/${AppStackName}-*
               # The stack's own resource group.
               - Sid: ResourceGroup
                 Effect: Allow

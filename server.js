@@ -34,6 +34,11 @@ const readBody = (req) => new Promise((resolve, reject) => {
   req.on('error', reject);
 });
 
+// Same as the hourly Lambda on AWS: refresh every source anyone follows (first run a minute after start).
+const hourly = () => app.refreshAll().catch((e) => console.error('[hourly]', e.message));
+setTimeout(hourly, 60e3).unref();
+setInterval(hourly, 3600e3).unref();
+
 process.on('unhandledRejection', (e) => console.error('[unhandled]', e?.message || e));
 
 http.createServer(async (req, res) => {
@@ -68,7 +73,7 @@ http.createServer(async (req, res) => {
   throw e;
 }).listen(PORT, '::', () => { // '::' = all IPv6 + IPv4 interfaces, so "localhost" works either way
   const lan = Object.values(os.networkInterfaces()).flat().find((i) => i?.family === 'IPv4' && !i.internal)?.address;
-  console.log(`RSS reader running:\n  Local:   http://localhost:${PORT}\n  Network: ${lan ? `http://${lan}:${PORT}` : '(none)'}`);
+  console.log(`HouRSS running:\n  Local:   http://localhost:${PORT}\n  Network: ${lan ? `http://${lan}:${PORT}` : '(none)'}`);
   console.log(`Storage: ${storage.kind}${process.env.DYNAMO_TABLE ? ` (${process.env.DYNAMO_TABLE})` : ''}`);
   console.log(`AI: ${app.info.translation ? `enabled (${app.info.model}, sections by ${app.info.embedModel})` : 'DISABLED — no OPENAI_API_KEY found in .env'}`);
   console.log(app.info.accounts ? `Accounts: Cognito${app.info.google ? ' (email + Google)' : ' (email)'}` : 'Accounts: none (no COGNITO_USER_POOL_ID): single local user, no login');

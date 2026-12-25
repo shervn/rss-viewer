@@ -1,0 +1,344 @@
+{
+ "groups": [
+  {
+   "id": "world",
+   "name": "World news",
+   "blurb": "Big international newsrooms and long reads.",
+   "feeds": [
+    {
+     "title": "BBC World",
+     "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+     "lang": "en"
+    },
+    {
+     "title": "The Guardian – World",
+     "url": "https://www.theguardian.com/world/rss",
+     "lang": "en"
+    },
+    {
+     "title": "New York Times",
+     "url": "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml",
+     "lang": "en"
+    },
+    {
+     "title": "NPR News",
+     "url": "https://feeds.npr.org/1001/rss.xml",
+     "lang": "en"
+    },
+    {
+     "title": "DW — English",
+     "url": "https://rss.dw.com/rdf/rss-en-all",
+     "lang": "en"
+    },
+    {
+     "title": "The Economist — International",
+     "url": "https://www.economist.com/international/rss.xml",
+     "lang": "en"
+    },
+    {
+     "title": "Foreign Policy",
+     "url": "https://foreignpolicy.com/feed/",
+     "lang": "en"
+    },
+    {
+     "title": "The Atlantic",
+     "url": "https://www.theatlantic.com/feed/all/",
+     "lang": "en"
+    },
+    {
+     "title": "The New Yorker",
+     "url": "https://www.newyorker.com/feed/news",
+     "lang": "en"
+    },
+    {
+     "title": "Amnesty International",
+     "url": "https://www.amnesty.org/en/feed/",
+     "lang": "en"
+    },
+    {
+     "title": "BBC Culture",
+     "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
+     "lang": "en"
+    }
+   ]
+  },
+  {
+   "id": "iran",
+   "name": "Iran",
+   "blurb": "Human rights groups and Persian-language newsrooms.",
+   "feeds": [
+    {
+     "title": "Iran International",
+     "url": "https://www.iranintl.com/en/feed",
+     "lang": "en"
+    },
+    {
+     "title": "The Guardian – Iran",
+     "url": "https://www.theguardian.com/world/iran/rss",
+     "lang": "en"
+    },
+    {
+     "title": "Center for Human Rights in Iran",
+     "url": "https://iranhumanrights.org/feed/",
+     "lang": "en"
+    },
+    {
+     "title": "HRANA",
+     "url": "https://www.en-hrana.org/feed/",
+     "lang": "en"
+    },
+    {
+     "title": "Iran Human Rights (IHRNGO)",
+     "url": "https://iranhr.net/en/rss/",
+     "lang": "en"
+    },
+    {
+     "title": "BBC فارسی",
+     "url": "https://feeds.bbci.co.uk/persian/rss.xml",
+     "lang": "fa"
+    },
+    {
+     "title": "DW فارسی",
+     "url": "https://rss.dw.com/rdf/rss-per-all",
+     "lang": "fa"
+    },
+    {
+     "title": "Euronews فارسی",
+     "url": "https://parsi.euronews.com/rss",
+     "lang": "fa"
+    }
+   ]
+  },
+  {
+   "id": "tech",
+   "name": "Tech & startups",
+   "blurb": "Venture, big tech, and the people who write about it well.",
+   "feeds": [
+    {
+     "title": "Hacker News (250+ points)",
+     "url": "https://hnrss.org/frontpage?points=250",
+     "lang": "en"
+    },
+    {
+     "title": "Stratechery",
+     "url": "https://stratechery.com/feed/",
+     "lang": "en"
+    },
+    {
+     "title": "Platformer",
+     "url": "https://www.platformer.news/rss/",
+     "lang": "en"
+    },
+    {
+     "title": "TechCrunch — Artificial Intelligence",
+     "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+     "lang": "en"
+    },
+    {
+     "title": "Sifted",
+     "url": "https://sifted.eu/feed",
+     "lang": "en"
+    },
+    {
+     "title": "Tech.eu",
+     "url": "https://tech.eu/feed/",
+     "lang": "en"
+    },
+    {
+     "title": "a16z",
+     "url": "https://a16z.substack.com/feed",
+     "lang": "en"
+    },
+    {
+     "title": "Y Combinator — Blog",
+     "url": "https://www.ycombinator.com/blog/rss",
+     "lang": "en"
+    },
+    {
+     "title": "Rest of World",
+     "url": "https://restofworld.org/feed/",
+     "lang": "en"
+    },
+    {
+     "title": "MIT Technology Review",
+     "url": "https://www.technologyreview.com/feed/",
+     "lang": "en"
+    },
+    {
+     "title": "Tech Policy Press",
+     "url": "https://www.techpolicy.press/rss/feed.xml",
+     "lang": "en"
+    },
+    {
+     "title": "Gründerszene",
+     "url": "https://www.businessinsider.de/gruenderszene/feed/",
+     "lang": "de"
+    }
+   ]
+  },
+  {
+   "id": "ai",
+   "name": "AI & research",
+   "blurb": "Labs, papers and the best independent AI writers.",
+   "feeds": [
+    {
+     "title": "Simon Willison",
+     "url": "https://simonwillison.net/atom/everything/",
+     "lang": "en"
+    },
+    {
+     "title": "Import AI (Jack Clark)",
+     "url": "https://importai.substack.com/feed",
+     "lang": "en"
+    },
+    {
+     "title": "Interconnects (Nathan Lambert)",
+     "url": "https://www.interconnects.ai/feed",
+     "lang": "en"
+    },
+    {
+     "title": "Latent Space",
+     "url": "https://www.latent.space/feed",
+     "lang": "en"
+    },
+    {
+     "title": "MIT Technology Review — AI",
+     "url": "https://www.technologyreview.com/topic/artificial-intelligence/feed/",
+     "lang": "en"
+    },
+    {
+     "title": "DeepMind Blog",
+     "url": "https://deepmind.google/blog/rss.xml",
+     "lang": "en"
+    },
+    {
+     "title": "Google Research",
+     "url": "https://research.google/blog/rss/",
+     "lang": "en"
+    },
+    {
+     "title": "Hugging Face Blog",
+     "url": "https://huggingface.co/blog/feed.xml",
+     "lang": "en"
+    },
+    {
+     "title": "BAIR — Berkeley AI Research",
+     "url": "https://bair.berkeley.edu/blog/feed.xml",
+     "lang": "en"
+    },
+    {
+     "title": "NVIDIA Blog",
+     "url": "https://blogs.nvidia.com/feed/",
+     "lang": "en"
+    },
+    {
+     "title": "NVIDIA Developer Blog",
+     "url": "https://developer.nvidia.com/blog/feed/",
+     "lang": "en"
+    },
+    {
+     "title": "IEEE Spectrum — Robotics",
+     "url": "https://spectrum.ieee.org/feeds/topic/robotics.rss",
+     "lang": "en"
+    },
+    {
+     "title": "Nature",
+     "url": "https://www.nature.com/nature.rss",
+     "lang": "en"
+    },
+    {
+     "title": "MIT News",
+     "url": "https://news.mit.edu/rss/feed",
+     "lang": "en"
+    },
+    {
+     "title": "arXiv — Artificial Intelligence (cs.AI)",
+     "url": "https://rss.arxiv.org/rss/cs.AI",
+     "lang": "en"
+    },
+    {
+     "title": "arXiv — Machine Learning (cs.LG)",
+     "url": "https://rss.arxiv.org/rss/cs.LG",
+     "lang": "en"
+    },
+    {
+     "title": "arXiv — Computer Vision (cs.CV)",
+     "url": "https://rss.arxiv.org/rss/cs.CV",
+     "lang": "en"
+    },
+    {
+     "title": "arXiv — Robotics (cs.RO)",
+     "url": "https://rss.arxiv.org/rss/cs.RO",
+     "lang": "en"
+    },
+    {
+     "title": "arXiv — Statistics / Machine Learning (stat.ML)",
+     "url": "https://rss.arxiv.org/rss/stat.ML",
+     "lang": "en"
+    }
+   ]
+  },
+  {
+   "id": "germany",
+   "name": "Germany & Munich",
+   "blurb": "German politics, Bavaria and what is on in Munich.",
+   "feeds": [
+    {
+     "title": "The Guardian – Germany",
+     "url": "https://www.theguardian.com/world/germany/rss",
+     "lang": "en"
+    },
+    {
+     "title": "IamExpat Germany",
+     "url": "https://www.iamexpat.de/rss/news-germany",
+     "lang": "en"
+    },
+    {
+     "title": "Deutschlandfunk — Politik",
+     "url": "https://www.deutschlandfunk.de/politikportal-100.rss",
+     "lang": "de"
+    },
+    {
+     "title": "ZDFheute",
+     "url": "https://www.zdf.de/rss/zdf/nachrichten",
+     "lang": "de"
+    },
+    {
+     "title": "DIE ZEIT",
+     "url": "https://newsfeed.zeit.de/",
+     "lang": "de"
+    },
+    {
+     "title": "Deutscher Bundestag",
+     "url": "https://www.bundestag.de/static/appdata/includes/rss/aktuellethemen.rss",
+     "lang": "de"
+    },
+    {
+     "title": "Tagesschau — Bayern",
+     "url": "https://www.tagesschau.de/inland/regional/bayern/index~rss2.xml",
+     "lang": "de"
+    },
+    {
+     "title": "Süddeutsche Zeitung — Bayern",
+     "url": "https://rss.sueddeutsche.de/rss/Bayern",
+     "lang": "de"
+    },
+    {
+     "title": "Süddeutsche Zeitung — München",
+     "url": "https://rss.sueddeutsche.de/rss/Muenchen",
+     "lang": "de"
+    },
+    {
+     "title": "tz München",
+     "url": "https://www.tz.de/muenchen/rssfeed.rdf",
+     "lang": "de"
+    },
+    {
+     "title": "Glockenbachwerkstatt",
+     "url": "https://www.glockenbachwerkstatt.de/category/veranstaltungen/feed/",
+     "lang": "de"
+    }
+   ]
+  }
+ ]
+}

@@ -1,4 +1,4 @@
-// AWS Lambda entry point (API Gateway HTTP API, payload v2 → this handler). Storage is DynamoDB (DYNAMO_TABLE).
+// AWS Lambda entry points: handler (API Gateway HTTP API, payload v2) and hourly (EventBridge schedule). Storage is DynamoDB (DYNAMO_TABLE).
 // Top-level await runs once per container during the init phase, so warm requests skip it.
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -11,6 +11,11 @@ const app = await createApp({
   storage: createDynamoStorage(process.env.DYNAMO_TABLE),
   publicDir: path.join(ROOT, 'public'),
 });
+
+// EventBridge schedule (every hour): refresh every source anyone follows, for everybody.
+export async function hourly() {
+  return app.refreshAll();
+}
 
 const TEXT = /^(text\/|application\/(json|xml|javascript|manifest\+json)|image\/svg)/;
 

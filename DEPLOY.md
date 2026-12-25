@@ -1,6 +1,6 @@
-# Deploying Readr (multi-user) to AWS
+# Deploying HouRSS to AWS
 
-GitHub Actions (`.github/workflows/deploy.yml`) deploys the multi-user Readr to **its own CloudFormation stack**, `readr-multi` by default, defined in `template.yaml`. It never touches a single-user `rss-reader` stack: it uses its own secret names (`MULTI_AWS_ROLE_ARN`, `MULTI_STACK_NAME`, `MULTI_DOMAIN_NAME`). Every push to the `multi-user` branch deploys; you can also run it by hand under **Actions → Deploy to AWS → Run workflow**.
+GitHub Actions (`.github/workflows/deploy.yml`) deploys HouRSS to **its own CloudFormation stack**, `readr-multi` by default, defined in `template.yaml`. It never touches a single-user `rss-reader` stack: it uses its own secret names (`MULTI_AWS_ROLE_ARN`, `MULTI_STACK_NAME`, `MULTI_DOMAIN_NAME`, `MULTI_HOSTED_ZONE_ID`). Every push to the `multi-user` branch deploys; you can also run it by hand under **Actions → Deploy to AWS → Run workflow**.
 
 All of the stack's resources are collected in one **AWS Resource Group** with the stack's name (console → Resource Groups), and tagged `app=readr`.
 
@@ -8,6 +8,7 @@ All of the stack's resources are collected in one **AWS Resource Group** with th
 |---|---|
 | Accounts: email + password, optional Google | **Cognito** user pool, hosted OAuth domain, Google identity provider |
 | App and API | **Lambda** behind an **API Gateway HTTP API** (throttled at 50 req/s) |
+| Hourly refresh of every source, for everybody | A second **Lambda**, run by an **EventBridge Scheduler** schedule (`rate(1 hour)`) |
 | Shared last-24h articles with embeddings, per-user sources/sections and seen/read | **DynamoDB** table, on-demand; articles and caches delete themselves after 24h |
 | 👍 / 👎 per user and post, with one full copy of each post | A second **DynamoDB** table, kept forever, point-in-time recovery on, index `byPost` |
 | Logs | **CloudWatch Logs**, 14-day retention |
@@ -67,7 +68,8 @@ Other options:
 | `OPENAI_MODEL` | optional chat model for translation. If empty, the newest nano model is picked |
 | `OPENAI_ADMIN_KEY` | optional: shows the real billed OpenAI cost to admins |
 | `MULTI_STACK_NAME` | optional, default `readr-multi`, lowercase. Must match `AppStackName` from step 1 |
-| `MULTI_DOMAIN_NAME`, `HOSTED_ZONE_ID` | optional custom domain, e.g. `news.example.com`. Its own secret name, so it can't collide with the single-user stack's `DOMAIN_NAME` |
+| `MULTI_DOMAIN_NAME`, `MULTI_HOSTED_ZONE_ID` | optional custom domain, e.g. `hourss.app`, and its Route 53 hosted zone. Own secret names, so they can't collide with the single-user stack's `DOMAIN_NAME` / `HOSTED_ZONE_ID` |
+| `GA_MEASUREMENT_ID` | optional Google Analytics 4 id (`G-…`); loaded only after visitors agree |
 
 Values must not contain spaces or quotes. The workflow checks this before it deploys.
 
@@ -79,11 +81,18 @@ Values must not contain spaces or quotes. The workflow checks this before it dep
    - If DNS servers cached the name before it existed, it can take up to about 15 minutes to resolve everywhere.
 3. Open the URL, create an account (or continue with Google), and add your sources, or import an OPML file. On a phone, choose **Add to Home Screen**.
 
-## 4. Google login (optional)
+## 4. A domain bought elsewhere (e.g. Namecheap)
+
+1. Create a Route 53 hosted zone for it: `aws route53 create-hosted-zone --name hourss.app --caller-reference $(date +%s)`. Note its id and the four name servers.
+2. At the registrar, switch the domain's nameservers to **Custom DNS** with those four name servers.
+3. Redeploy the role from step 1 with `HostedZoneId=<the new zone id>`, and add `MULTI_DOMAIN_NAME` + `MULTI_HOSTED_ZONE_ID` as secrets. The next deploy creates the certificate, the domain and its DNS records.
+
+## 5. Google login (optional)
 
 1. Deploy once without Google. The run summary shows the **Google OAuth redirect URI**, `https://<stack>-<account id>.auth.<region>.amazoncognito.com/oauth2/idpresponse`.
 2. In Google Cloud Console → APIs & Services → Credentials, create an **OAuth client ID** (type *Web application*). Add that URI under *Authorized redirect URIs*. On the consent screen, the scopes `openid`, `email` and `profile` are enough.
 3. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as secrets and deploy again. The login page now shows **Continue with Google**.
+4. To let everyone (not only test users) sign in with Google, fill in the consent screen's **Branding**: home page `https://<your domain>/`, privacy policy `https://<your domain>/privacy.html`, your domain as an authorised domain. Then **Audience → Publish app**. With only `openid`, `email` and `profile`, Google doesn't require verification.
 
 A Google sign-in and an email sign-up with the same address are two separate accounts.
 
@@ -97,7 +106,7 @@ A Google sign-in and an email sign-up with the same address are two separate acc
 - **Updating the deploy role:** if `aws/github-deploy-role.yaml` changed (for example, it now allows the log group), run the same `aws cloudformation deploy` command from step 1 again before pushing.
 - **Logging out:** **Sources → Log out**. Changing `SESSION_SECRET` and redeploying logs out everyone.
 - **Data kept if you delete the stack:** both tables and the user pool are `Retain`.
-- **Logs:** CloudWatch → Log groups → `/aws/lambda/<stack>-reader` (kept 14 days).
+- **Logs:** CloudWatch → Log groups → `/aws/lambda/<stack>-reader` for the app and `/aws/lambda/<stack>-hourly` for the hourly refresh (each run logs a one-line report), kept 14 days.
 - **Custom domain:** if the name already has a DNS record, delete that record first, or the deploy fails.
 - **Removing everything:** in CloudShell, run `aws cloudformation delete-stack --stack-name readr-multi` (and the same for `readr-multi-github-oidc`). Delete the two DynamoDB tables and the Cognito user pool by hand if you want the data gone too.
 - **Seeing what gets uploaded:** run `npm run build:aws` and look in `.aws-build/`.

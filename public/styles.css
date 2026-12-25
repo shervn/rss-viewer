@@ -1,4 +1,4 @@
-/* Readr: styled after shervn.com (same tokens, pastel chips, light + dark). */
+/* HouRSS: styled after shervn.com (same tokens, pastel chips, light + dark). */
 
 /* ---------- fonts: Onest (bundled, OFL - see fonts/Onest-OFL.txt), Lato + Vazirmatn (Google Fonts, OFL) ----------
    Onest/Lato have no Persian glyphs, so Persian text falls through to Vazirmatn while Latin keeps Onest/Lato. */
@@ -421,3 +421,60 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
   .brand-row { gap: 12px; padding-right: 6px; }
   .actions { gap: 2px; }
 }
+
+/* ------------------------------ landing (signed out) ------------------------------ */
+.wordmark { font-family: var(--font-head); font-weight: 900; letter-spacing: -.01em; }
+.wordmark .rss { background: var(--color-bg-song); color: var(--color-text-dark); border-radius: 5px; padding: 0 .12em; margin-left: .02em; }
+body.signed-out .topbar, body.signed-out .pager { visibility: hidden; }
+.landing { position: fixed; inset: 0; z-index: 100; overflow-y: auto; background: var(--bg); color: var(--text); font-family: var(--font-ui); -webkit-overflow-scrolling: touch; }
+.l-top { display: flex; align-items: center; justify-content: space-between; max-width: 1040px; margin: 0 auto; padding: calc(var(--top) + 18px) 20px 0; }
+.l-brand { display: flex; align-items: center; gap: 10px; font-size: 22px; }
+.l-brand .asterisk { width: 24px; height: 24px; }
+.l-link { font-size: 14px; color: var(--muted); text-decoration: none; }
+.l-link:hover { color: var(--text); }
+.l-hero { max-width: 1040px; margin: 0 auto; padding: 56px 20px 40px; display: grid; grid-template-columns: 1.15fr .85fr; gap: 48px; align-items: center; }
+.l-pitch h1 { font-family: var(--font-head); font-weight: 900; font-size: clamp(36px, 6vw, 58px); line-height: 1.04; letter-spacing: -.02em; margin: 0 0 18px; }
+.l-pitch p { font-family: var(--font-text); font-size: 18px; line-height: 1.55; color: var(--muted); margin: 0 0 22px; max-width: 520px; }
+.l-points { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.l-points li { font-size: 13.5px; padding: 6px 11px; border-radius: 999px; background: var(--surface-2); color: var(--text); }
+.l-points li:nth-child(1) { background: var(--color-bg-song); color: var(--color-text-dark); }
+.l-points li:nth-child(2) { background: var(--color-bg-band); color: var(--color-text-dark); }
+.l-card { display: flex; flex-direction: column; gap: 11px; padding: 26px 24px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 40px -18px var(--shadow-md); }
+.l-card h2 { margin: 0 0 4px; font-family: var(--font-head); font-size: 20px; font-weight: 900; }
+.l-card .field, .l-card .btn { width: 100%; }
+.l-card .google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; }
+.l-card .google svg { width: 18px; height: 18px; }
+.l-section { max-width: 1040px; margin: 0 auto; padding: 40px 20px; }
+.l-section h2 { font-family: var(--font-head); font-weight: 900; font-size: 28px; margin: 0 0 22px; letter-spacing: -.01em; }
+.l-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.l-tile { border: 1px solid var(--line); border-radius: 12px; padding: 20px; background: var(--surface); }
+.l-tile h3, .l-steps h3 { margin: 0 0 6px; font-family: var(--font-head); font-size: 17px; font-weight: 700; }
+.l-tile p, .l-steps p { margin: 0; font-family: var(--font-text); font-size: 15px; line-height: 1.55; color: var(--muted); }
+.l-steps { list-style: none; padding: 0; margin: 0 0 26px; display: grid; gap: 18px; }
+.l-steps li { display: flex; gap: 16px; align-items: flex-start; }
+.l-num { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; background: var(--color-bg-song); color: var(--color-text-dark); }
+.l-steps li:nth-child(even) .l-num { background: var(--color-bg-band); }
+.l-cta { display: inline-block; text-decoration: none; padding: 12px 22px; }
+.landing .foot { margin-top: 24px; }
+@media (max-width: 760px) {
+  .l-hero { grid-template-columns: 1fr; gap: 28px; padding-top: 32px; }
+  .l-grid { grid-template-columns: 1fr; }
+  .l-pitch p { font-size: 16.5px; }
+}
+
+/* ------------------------------ suggestions + how-to (sources sheet) ------------------------------ */
+.sugg-tabs { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.sugg-tabs button { font-size: 13px; padding: 5px 10px; border-radius: 999px; background: var(--surface-2); }
+.sugg-tabs button.on { background: var(--color-bg-song); color: var(--color-text-dark); font-weight: 700; }
+.sugg-row .add { font-size: 13px; font-weight: 700; padding: 6px 10px; border-radius: var(--chip-radius); background: var(--color-bg-song); color: var(--color-text-dark); flex: none; }
+.sugg-row .add[disabled] { background: none; color: var(--faint); font-weight: 400; }
+.sugg-row .lang { font-size: 11px; color: var(--faint); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 6px; text-transform: uppercase; }
+.howto summary { cursor: pointer; list-style: none; padding: 12px 14px; font-family: var(--font-head); font-weight: 700; font-size: 16px; }
+.howto summary::-webkit-details-marker { display: none; }
+.howto ol { margin: 0; padding: 0 14px 12px 34px; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
+.howto ol b { color: var(--text); }
+.consent { position: fixed; left: 12px; right: 12px; bottom: calc(var(--bottom) + 12px); z-index: 200; max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 10px 30px -12px var(--shadow-md); font-family: var(--font-ui); font-size: 13.5px; color: var(--text); }
+.consent p { margin: 0; flex: 1 1 220px; line-height: 1.5; }
+.consent a { color: var(--muted); }
+.consent .btn { padding: 8px 14px; font-size: 14px; }
+.consent .c-actions { display: flex; gap: 8px; margin-left: auto; }
