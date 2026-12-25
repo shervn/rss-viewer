@@ -70,7 +70,7 @@ Everything is set through environment variables: `.env` locally, and repository 
 | `ADMIN_EMAILS` | none | Who sees the OpenAI cost in Settings. |
 | `PORT` | `8787` | Local port. |
 | `DATA_DIR` | `./data` | Local storage folder. |
-| `MULTI_AWS_ROLE_ARN`, `AWS_REGION`, `MULTI_STACK_NAME`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DOMAIN_NAME`, `HOSTED_ZONE_ID` | | Deploy settings, see [DEPLOY.md](DEPLOY.md). |
+| `MULTI_AWS_ROLE_ARN`, `AWS_REGION`, `MULTI_STACK_NAME`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MULTI_DOMAIN_NAME`, `HOSTED_ZONE_ID` | | Deploy settings, see [DEPLOY.md](DEPLOY.md). |
 
 ## How it works
 

@@ -7,7 +7,9 @@
 #   (MULTI_AWS_ROLE_ARN is the role from aws/github-deploy-role.yaml, deployed with AppStackName=readr-multi
 #    and Branch=multi-user. GitHub signs in with short-lived OIDC credentials: no AWS access keys are stored.)
 #   optional: ALLOWED_EMAILS, ADMIN_EMAILS, GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET, OPENAI_ADMIN_KEY, OPENAI_MODEL,
-#             NATIVE_LANGUAGES, MULTI_STACK_NAME (default readr-multi), DOMAIN_NAME + HOSTED_ZONE_ID
+#             NATIVE_LANGUAGES, MULTI_STACK_NAME (default readr-multi),
+#             MULTI_DOMAIN_NAME + HOSTED_ZONE_ID (custom domain; its own name, so it never collides with the
+#             single-user stack's DOMAIN_NAME)
 name: Deploy to AWS
 
 on:
@@ -37,7 +39,7 @@ jobs:
       AWS_ROLE_ARN: ${{ secrets.MULTI_AWS_ROLE_ARN }}
       AWS_REGION: ${{ secrets.AWS_REGION }}
       STACK: ${{ secrets.MULTI_STACK_NAME || 'readr-multi' }}
-      DOMAIN_NAME: ${{ secrets.DOMAIN_NAME }}
+      DOMAIN_NAME: ${{ secrets.MULTI_DOMAIN_NAME }}
       HOSTED_ZONE_ID: ${{ secrets.HOSTED_ZONE_ID }}
     steps:
       - name: Check secrets
@@ -48,7 +50,7 @@ jobs:
           done
           if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing (AWS_ROLE_ARN comes from MULTI_AWS_ROLE_ARN)"; exit 1; fi
           if [ ${#SESSION_SECRET} -lt 32 ]; then echo "::error::SESSION_SECRET must be at least 32 characters (e.g. openssl rand -hex 32)"; exit 1; fi
-          if [ -n "$DOMAIN_NAME" ] && [ -z "$HOSTED_ZONE_ID" ]; then echo "::error::DOMAIN_NAME is set but HOSTED_ZONE_ID is missing"; exit 1; fi
+          if [ -n "$DOMAIN_NAME" ] && [ -z "$HOSTED_ZONE_ID" ]; then echo "::error::MULTI_DOMAIN_NAME is set but HOSTED_ZONE_ID is missing"; exit 1; fi
           if [ -n "$GOOGLE_CLIENT_ID" ] && [ -z "$GOOGLE_CLIENT_SECRET" ]; then echo "::error::GOOGLE_CLIENT_ID is set but GOOGLE_CLIENT_SECRET is missing"; exit 1; fi
           # The Cognito domain prefix is "<stack>-<account id>": lowercase letters, digits and hyphens only.
           if ! printf '%s' "$STACK" | grep -Eq '^[a-z0-9-]+$'; then echo "::error::MULTI_STACK_NAME must be lowercase letters, digits and hyphens"; exit 1; fi

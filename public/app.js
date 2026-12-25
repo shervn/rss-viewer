@@ -873,6 +873,7 @@ function openSheet() {
   draft = structuredClone(configOf(state.config));
   renderSheet();
   loadUsage();
+  loadUsers();
   sheet.classList.add('open'); scrim.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
   history.pushState({ overlay: 'sheet' }, '');
 }
@@ -900,6 +901,30 @@ function usageHtml() {
     ? `<b>${usd(usage.billed)}</b> billed by OpenAI <span>(whole account)</span>`
     : `<b>≈ ${usd(usage.estimate)}</b> <span>estimated from ${tokens}${usage.unpriced.length ? `, no price known for ${esc(usage.unpriced.join(', '))}` : ''}</span>`;
   return `<div class="usage">OpenAI, last 30 days: ${main}${usage.billedError ? `<br><span>Couldn't read billing (${esc(usage.billedError)}); ≈ ${usd(usage.estimate)} estimated</span>` : ''}</div>`;
+}
+// Admins: every account, its number of sources, last visit and the OpenAI cost its visits caused (estimate).
+let adminUsers = null;
+function usersHtml() {
+  if (!state.config.user?.admin || !state.config.accounts) return '';
+  const head = `<div class="group-head"><h3>Users${adminUsers?.users ? ` · ${adminUsers.users.length}` : ''}</h3></div>`;
+  if (!adminUsers) return `<div class="group admin-users">${head}<div class="note">…</div></div>`;
+  if (adminUsers.error) return `<div class="group admin-users">${head}<div class="note">Couldn't load: ${esc(adminUsers.error)}</div></div>`;
+  const rows = adminUsers.users.map((u) => `<tr>
+      <td class="email">${esc(u.email || u.id)}</td>
+      <td>${u.feeds ?? '–'}</td>
+      <td>${u.lastSeen ? ago(Date.parse(u.lastSeen)) : '–'}</td>
+      <td>${usd(u.cost || 0)}</td>
+    </tr>`).join('');
+  return `<div class="group admin-users">${head}
+    <div class="note">Cost: estimated OpenAI spend from each user's visits, last ${adminUsers.days} days. Shared work counts for whoever's visit triggered it.</div>
+    <table><thead><tr><th>Account</th><th>Sources</th><th>Last visit</th><th>Cost</th></tr></thead><tbody>${rows}</tbody></table>
+  </div>`;
+}
+async function loadUsers() {
+  if (!state.config.user?.admin || !state.config.accounts) return;
+  try { adminUsers = await api('/api/admin/users'); } catch (e) { adminUsers = { error: e.message }; }
+  const el = $('#sheetBody .admin-users');
+  if (el) el.outerHTML = usersHtml();
 }
 async function loadUsage() {
   if (!state.config.translation?.enabled || !state.config.user?.admin) return;
@@ -951,6 +976,7 @@ function renderSheet() {
         </div>`).join('')}
     </div>
     ${usageHtml()}
+    ${usersHtml()}
     <div class="btn-row">
       <label class="btn ghost">Import OPML<input type="file" accept=".opml,.xml,text/xml" id="opmlFile" hidden></label>
       <a class="btn ghost" href="/api/opml" download id="exportBtn">Export OPML</a>

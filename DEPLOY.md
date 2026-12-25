@@ -1,6 +1,6 @@
 # Deploying Readr (multi-user) to AWS
 
-GitHub Actions (`.github/workflows/deploy.yml`) deploys the multi-user Readr to **its own CloudFormation stack**, `readr-multi` by default, defined in `template.yaml`. It never touches a single-user `rss-reader` stack: it uses its own secret names (`MULTI_AWS_ROLE_ARN`, `MULTI_STACK_NAME`). Every push to the `multi-user` branch deploys; you can also run it by hand under **Actions → Deploy to AWS → Run workflow**.
+GitHub Actions (`.github/workflows/deploy.yml`) deploys the multi-user Readr to **its own CloudFormation stack**, `readr-multi` by default, defined in `template.yaml`. It never touches a single-user `rss-reader` stack: it uses its own secret names (`MULTI_AWS_ROLE_ARN`, `MULTI_STACK_NAME`, `MULTI_DOMAIN_NAME`). Every push to the `multi-user` branch deploys; you can also run it by hand under **Actions → Deploy to AWS → Run workflow**.
 
 All of the stack's resources are collected in one **AWS Resource Group** with the stack's name (console → Resource Groups), and tagged `app=readr`.
 
@@ -67,7 +67,7 @@ Other options:
 | `OPENAI_MODEL` | optional chat model for translation. If empty, the newest nano model is picked |
 | `OPENAI_ADMIN_KEY` | optional: shows the real billed OpenAI cost to admins |
 | `MULTI_STACK_NAME` | optional, default `readr-multi`, lowercase. Must match `AppStackName` from step 1 |
-| `DOMAIN_NAME`, `HOSTED_ZONE_ID` | optional custom domain, e.g. `news.example.com` |
+| `MULTI_DOMAIN_NAME`, `HOSTED_ZONE_ID` | optional custom domain, e.g. `news.example.com`. Its own secret name, so it can't collide with the single-user stack's `DOMAIN_NAME` |
 
 Values must not contain spaces or quotes. The workflow checks this before it deploys.
 
