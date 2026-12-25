@@ -436,6 +436,7 @@ body.signed-out .topbar, body.signed-out .pager { visibility: hidden; }
 .l-card .field, .l-card .btn { width: 100%; }
 .l-card .google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; }
 .l-card .google svg { width: 18px; height: 18px; }
+.g-logo, .g-logo path { stroke: none; } /* filled brand mark: no outline from the global icon style */
 .l-section { max-width: 1040px; margin: 0 auto; padding: 40px 20px; }
 .l-section h2 { font-family: var(--font-head); font-weight: 900; font-size: 28px; margin: 0 0 22px; letter-spacing: -.01em; }
 .l-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
