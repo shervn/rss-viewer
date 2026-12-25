@@ -490,3 +490,7 @@ body.signed-out .topbar, body.signed-out .pager { visibility: hidden; }
 .admin-stats b { font-family: var(--font-head); font-size: 20px; font-weight: 900; color: var(--text); }
 .admin-stats span { font-size: 12px; color: var(--muted); }
 #adminBtn[hidden] { display: none; }
+
+/* older articles load as you reach the end of a section */
+.more-sentinel { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 22px 0; font-family: var(--font-ui); font-size: 13px; color: var(--faint); }
+.more-sentinel svg { width: 15px; height: 15px; animation: spin .9s linear infinite; }

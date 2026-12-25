@@ -7,7 +7,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const state = {
   config: null,
   index: Number(localStorage.getItem('catIndex') || 0),
-  items: null,         // every article of the last 24h (no bodies), each with .section
+  items: null,         // the articles loaded so far (no bodies), each with .section: the newest page of every
+                       // section, plus older pages fetched as you scroll
+  more: {},            // section id -> true while the server has older articles for it
   errors: [],
   pending: 0,          // articles the server hasn't sorted/translated yet
   loading: null,
@@ -542,6 +544,44 @@ addEventListener('keydown', (e) => {
 });
 
 /* --------------------------- loading & render --------------------------- */
+// A response holds the newest page of every section. Older pages you already scrolled into are kept (they're
+// older than anything on the new first page), so a background update never yanks the list away.
+function mergeFirstPages(data) {
+  const prev = state.items || [], prevMore = state.more || {};
+  const oldest = new Map();
+  for (const it of data.items) { const o = oldest.get(it.section); if (!o || olderItem(it, o)) oldest.set(it.section, it); }
+  const ids = new Set(data.items.map((it) => it.id));
+  const keep = prev.filter((it) => !ids.has(it.id) && oldest.has(it.section) && olderItem(it, oldest.get(it.section)));
+  const kept = new Set(keep.map((it) => it.section));
+  state.items = [...data.items, ...keep].sort((a, b) => b.date - a.date || (a.id < b.id ? 1 : -1));
+  state.more = Object.fromEntries(Object.keys({ ...data.more, ...prevMore }).map((k) => [k, kept.has(k) ? !!prevMore[k] : !!data.more?.[k]]));
+}
+const olderItem = (a, b) => a.date < b.date || (a.date === b.date && a.id < b.id);
+
+// Next page of one section, when its end comes into view.
+const loadingMore = new Set();
+async function loadMore(section) {
+  if (!state.more?.[section] || loadingMore.has(section)) return;
+  const mine = (state.items || []).filter((it) => it.section === section);
+  const last = mine[mine.length - 1];
+  if (!last) return;
+  loadingMore.add(section);
+  try {
+    const data = await api(`/api/articles?section=${encodeURIComponent(section)}&before=${last.date}&beforeId=${last.id}`);
+    const ids = new Set(state.items.map((it) => it.id));
+    state.items = [...state.items, ...data.items.filter((it) => !ids.has(it.id))];
+    state.more = { ...state.more, [section]: !!data.more?.[section] };
+  } catch (e) {
+    toast(`Couldn't load more: ${e.message}`);
+    state.more = { ...state.more, [section]: false };
+  } finally {
+    loadingMore.delete(section);
+  }
+  renderPage(section, true);
+}
+const moreObserver = new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) loadMore(e.target.dataset.more);
+}, { rootMargin: '800px 0px' });
 // Plain = what the server has stored, with the sections from the last sort: instant, so the page opens at once.
 // poll = fetch new articles and sort them (also the follow-ups while the server is still sorting): pages then
 // only re-render if their articles changed, quietly. refresh = the same, but the server skips its feed cache.
@@ -552,7 +592,8 @@ async function loadAll(refresh = false, poll = false) {
   state.loading = (async () => {
     try {
       const data = await api(`/api/articles${refresh ? '?refresh=1' : poll ? '?sort=1' : ''}`);
-      state.items = data.items; state.pending = data.pending; state.sortError = data.sortError; state.late = data.late || 0; state.time = Date.now();
+      mergeFirstPages(data);
+      state.pending = data.pending; state.sortError = data.sortError; state.late = data.late || 0; state.time = Date.now();
       if (live) state.errors = data.errors; // a stored answer doesn't know which sources failed
       if (refresh) pages.forEach((p) => delete p.dataset.sig); // full re-render applies seen/read styling
       $('#settingsBtn').classList.toggle('alert', state.errors.length > 0);
@@ -650,7 +691,8 @@ function renderPage(catId, quiet = false) {
   const all = state.items.filter((it) => it.section === catId);
   // Re-render only when this page's articles changed, so polling doesn't disturb reading.
   // The "Sorting n articles…" line changes on every poll: it's updated in place.
-  const sig = [state.seenMode, ...all.map((it) => it.id + (it.tr ? '*' : ''))].join();
+  const sig = [state.seenMode, state.more?.[catId] ? 'm' : '', ...all.map((it) => it.id + (it.tr ? '*' : ''))].join();
+  const sentinel = state.more?.[catId] ? `<div class="more-sentinel" data-more="${esc(catId)}">${SPIN}Loading older articles…</div>` : '';
   const status = statusHtml();
   if (page.dataset.sig === sig && inner.firstChild) {
     const el = $('.status', inner);
@@ -669,14 +711,18 @@ function renderPage(catId, quiet = false) {
   }
   inner.classList.toggle('quiet', quiet);
   inner.querySelectorAll('.card').forEach((c) => seenObserver.unobserve(c));
+  inner.querySelectorAll('.more-sentinel').forEach((m) => moreObserver.unobserve(m));
+  const watchMore = () => inner.querySelectorAll('.more-sentinel').forEach((m) => moreObserver.observe(m));
   if (!all.length) {
     inner.innerHTML = `${sorting}<div class="empty"><div class="big">🌙</div>Nothing here yet.<br>New articles arrive every hour.</div>${foot}`;
     return;
   }
   const items = state.seenMode === 'hide' ? all.filter((it) => !shownSeen.has(it.id)) : all;
   if (!items.length) {
-    inner.innerHTML = `${sorting}<div class="empty"><div class="big">✓</div>You're all caught up.<br>
+    // Everything loaded is read: older pages may still hold unread ones, so the sentinel keeps loading.
+    inner.innerHTML = sentinel ? `${sorting}${sentinel}${foot}` : `${sorting}<div class="empty"><div class="big">✓</div>You're all caught up.<br>
       <button class="btn" data-seen-mode="dim">Show ${all.length} read article${all.length > 1 ? "s" : ""}</button></div>${foot}`;
+    watchMore();
     return;
   }
   let html = sorting, last = '';
@@ -686,7 +732,8 @@ function renderPage(catId, quiet = false) {
     last = label;
     html += cardHtml(it, i, i === 0);
   });
-  inner.innerHTML = html + foot;
+  inner.innerHTML = html + sentinel + foot;
+  watchMore();
   if (anchor) {
     const c = inner.querySelector(`.card[data-id="${CSS.escape(anchor.id)}"]`);
     if (c) page.scrollTop += c.getBoundingClientRect().top - anchor.y;
@@ -1270,7 +1317,7 @@ narrow.addEventListener('change', () => { showDate(); measureHeader(); });
   const cachedConfig = cache.get('config'), cachedArticles = cache.get('articles');
   if (cachedConfig) {
     state.config = cachedConfig; syncAdminBtn();
-    if (cachedArticles?.items) Object.assign(state, { items: cachedArticles.items, errors: cachedArticles.errors || [], pending: 0 });
+    if (cachedArticles?.items) Object.assign(state, { items: cachedArticles.items, more: cachedArticles.more || {}, errors: cachedArticles.errors || [], pending: 0 });
     buildShell();
   }
   try {
@@ -1285,7 +1332,7 @@ narrow.addEventListener('change', () => { showDate(); measureHeader(); });
     const [synced] = await Promise.all([pullState(), loadReactions()]); // other devices' seen/read + reactions
     synced.forEach((id) => shownSeen.add(id)); // only those: what you're seeing right now doesn't dim yet
     const stored = await storedReq;
-    if (stored?.items) Object.assign(state, { items: stored.items, pending: 0, time: Date.now() });
+    if (stored?.items) { mergeFirstPages(stored); Object.assign(state, { pending: 0, time: Date.now() }); }
     if (prevShell !== JSON.stringify([views(), state.config.feeds.length > 0])) buildShell();
     else { pages.forEach((p) => delete p.dataset.sig); renderAll(true); }
     loadFresh();

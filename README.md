@@ -26,7 +26,7 @@ Anyone can sign up (email + password, or Google). Each account has its own sourc
 - **Admin panel.** Admins (`ADMIN_EMAILS`) get a shield icon in the header that opens their own panel: accounts, weekly actives, every account's sources, last visit and the OpenAI cost its visits caused.
 - **The shervn.com asterisk** as the logo and app icon (`public/icon.svg`).
 - **Swipe between sections.** On a phone you swipe left and right; on desktop you use ← / → or click a tab. The active tab is a pastel chip that slides along.
-- **Only what's recent.** Articles from the last 24 hours. Older articles are dropped, not archived.
+- **Only what's recent, newest first.** Articles from the last 24 hours, with no cap on how many. Each section opens with its newest 40; older ones load from the server as you scroll. Older articles are dropped, not archived.
 - **Your language, per source.** When you add a source you choose what to read it in: as published, or English, Deutsch, فارسی, Français and a dozen more (Automatic picks your language when the feed is in another one). Headlines are translated once per article and language, shared by everyone; article bodies when you open them. Every translated article has an **Original** button.
 - **Cost you can see.** Admins see the OpenAI cost of the last 30 days, in total and per user. With `OPENAI_ADMIN_KEY` the total is the real billed amount; otherwise it's an estimate from counted tokens.
 - **Seen and read tracking.** Articles you've scrolled past or opened can be dimmed or hidden, and this syncs across your devices.
@@ -95,7 +95,7 @@ Everything is set through environment variables: `.env` locally, and repository 
 | `public/` | The web app (vanilla JS, no build step): landing page, reader, `suggested.json`, `privacy.html`, the service worker. |
 | `template.yaml`, `aws/`, `scripts/`, `.github/workflows/` | AWS deployment (SAM), the GitHub OIDC deploy role, and the Lambda packaging. |
 
-Every hour a scheduled Lambda fetches every source anyone follows. When you open the app, the server also fetches your feeds (cached in memory for 10 minutes) and stores each new article of the last 24 hours. Then the AI sorts the new ones into your sections, in batches and in time-boxed rounds, so no request runs into API Gateway's 30-second limit. The app polls until everything is sorted. The list response holds no article bodies; a body is fetched from the feed when you open the article. What's stored:
+Every hour a scheduled Lambda fetches every source anyone follows (a visit only fetches sources with nothing stored yet, e.g. one you just added). The web function re-reads the stored articles only when a version stamp says they changed. When you open the app, the server also processes your feeds (cached in memory for 10 minutes) and stores each new article of the last 24 hours. Then the AI sorts the new ones into your sections, in batches and in time-boxed rounds, so no request runs into API Gateway's 30-second limit. The app polls until everything is sorted. The list response holds no article bodies; a body is fetched from the feed when you open the article. What's stored:
 - your sources and sections (permanently),
 - the last 24 hours of articles: headline, English headline, section, and the summary (each one deleted 24 hours after it was published),
 - translated article bodies, plus seen and read ids (24 hours),
