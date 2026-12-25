@@ -89,7 +89,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') pushState(true); // flush before the app is backgrounded
   else if (state.config) {
     pullState();                                               // pick up what other devices saw
-    if (Date.now() - state.time > 5 * 60e3) loadFresh();       // and the news since you left (no refresh button)
+    if (Date.now() - state.time > 5 * 60e3) loadFresh();       // and the news since you left
   }
 });
 

@@ -1,9 +1,9 @@
 {
-  "name": "rss-reader",
+  "name": "hourss",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A calm, mobile-first, self-hosted RSS reader: AI-sorted sections, per-source translation, synced read state. Runs locally or serverless on AWS.",
+  "description": "HouRSS: an RSS reader you can finish. The last 24 hours, refreshed hourly, sorted into your own sections by embeddings, any source in your language. Serverless on AWS.",
   "license": "MIT",
   "repository": {
     "type": "git",

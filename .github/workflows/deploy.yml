@@ -1,6 +1,6 @@
-# Deploys HouRSS to its stack (default "readr-multi") on every push to main, or manually
-# (Actions → Deploy to AWS → Run workflow). Its secrets carry a MULTI_ prefix (role, stack, domain) from the
-# time it ran next to the old single-user app.
+# Deploys HouRSS (template.yaml) on every push to main, or manually (Actions → Deploy to AWS → Run workflow).
+# The stack is named by MULTI_STACK_NAME (default readr-multi, kept from before the rename). The MULTI_ prefix on
+# some secrets is historical. See DEPLOY.md.
 #
 # Repository secrets (Settings → Secrets and variables → Actions):
 #   required: SESSION_SECRET (32+ random characters), OPENAI_API_KEY, MULTI_AWS_ROLE_ARN, AWS_REGION
@@ -8,8 +8,7 @@
 #    and Branch=main. GitHub signs in with short-lived OIDC credentials: no AWS access keys are stored.)
 #   optional: ALLOWED_EMAILS, ADMIN_EMAILS, GA_MEASUREMENT_ID, GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET, OPENAI_ADMIN_KEY, OPENAI_MODEL,
 #             NATIVE_LANGUAGES, MULTI_STACK_NAME (default readr-multi),
-#             MULTI_DOMAIN_NAME + MULTI_HOSTED_ZONE_ID (custom domain; own names, so they never collide with
-#             the single-user stack's DOMAIN_NAME / HOSTED_ZONE_ID),
+#             MULTI_DOMAIN_NAME + MULTI_HOSTED_ZONE_ID (custom domain and its Route 53 zone),
 #             MULTI_AUTH_CERT_ARN (us-east-1 certificate from aws/auth-certificate.yaml: sign-in on auth.<domain>)
 name: Deploy to AWS
 
@@ -67,7 +66,7 @@ jobs:
         with:
           role-to-assume: ${{ secrets.MULTI_AWS_ROLE_ARN }}
           aws-region: ${{ secrets.AWS_REGION }}
-          role-session-name: readr-multi-deploy
+          role-session-name: hourss-deploy
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -100,7 +99,7 @@ jobs:
             --capabilities CAPABILITY_IAM \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
-            --tags "app=readr" "stack=$STACK" \
+            --tags "app=hourss" "stack=$STACK" \
             --parameter-overrides "${params[@]}"
 
       - name: Show app URL

@@ -1,15 +1,15 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Lets GitHub Actions in one repository deploy the Readr stack with short-lived credentials (OIDC),
+  Lets GitHub Actions in one repository deploy the HouRSS stack with short-lived credentials (OIDC),
   so no AWS access keys are stored anywhere. Deploy once, by hand (see DEPLOY.md):
-  aws cloudformation deploy --template-file aws/github-deploy-role.yaml --stack-name readr-multi-github-oidc
+  aws cloudformation deploy --template-file aws/github-deploy-role.yaml --stack-name <stack>-github-oidc
   --capabilities CAPABILITY_NAMED_IAM --region <region> --parameter-overrides GitHubRepo=<owner>/<repo> ...
 
 Parameters:
   GitHubRepo:
     Type: String
     AllowedPattern: '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'
-    Description: owner/name of the only repository allowed to use the role, e.g. octocat/rss-reader.
+    Description: owner/name of the only repository allowed to use the role, e.g. octocat/hourss.
   ImmutableRepoSubject:
     Type: String
     Default: ''
@@ -209,5 +209,5 @@ Resources:
 
 Outputs:
   RoleArn:
-    Description: Put this in the AWS_ROLE_ARN GitHub secret.
+    Description: Put this in the MULTI_AWS_ROLE_ARN GitHub secret.
     Value: !GetAtt DeployRole.Arn
