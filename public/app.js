@@ -85,7 +85,10 @@ async function pullState() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') pushState(true); // flush before the app is backgrounded
-  else if (state.config) pullState();                         // pick up what other devices saw
+  else if (state.config) {
+    pullState();                                               // pick up what other devices saw
+    if (Date.now() - state.time > 5 * 60e3) loadFresh();       // and the news since you left (no refresh button)
+  }
 });
 
 /* ------------------------------ 👍 / 👎 reactions ------------------------------ */
@@ -546,7 +549,6 @@ async function loadAll(refresh = false, poll = false) {
   if (state.loading) return state.loading;
   if (refresh) { polls = 0; snapshotSeen(); }
   const live = refresh || poll;
-  if (live) $('#refreshBtn').classList.add('spin'); // shows that new articles are on their way
   state.loading = (async () => {
     try {
       const data = await api(`/api/articles${refresh ? '?refresh=1' : poll ? '?sort=1' : ''}`);
@@ -562,7 +564,6 @@ async function loadAll(refresh = false, poll = false) {
       toast(`Couldn't load: ${e.message}`);
     } finally {
       state.loading = null;
-      if (live && !pollTimer) $('#refreshBtn').classList.remove('spin');
     }
   })();
   return state.loading;
@@ -574,7 +575,7 @@ let pollTimer, polls = 0;
 function schedulePoll() {
   clearTimeout(pollTimer); pollTimer = 0;
   if (!state.pending && !state.late) { polls = 0; return; } // late = slow sources still loading on the server
-  if (state.sortError && !state.late) return; // e.g. no OpenAI credit: don't keep hammering; the refresh button retries
+  if (state.sortError && !state.late) return; // e.g. no OpenAI credit: don't keep hammering; coming back to the app retries
   if (++polls > 20) return;
   pollTimer = setTimeout(() => { pollTimer = 0; loadAll(false, true); }, 1500);
 }
@@ -633,7 +634,7 @@ const FOOTER = `<footer class="foot">
 function statusHtml() {
   const n = state.pending, s = n > 1 ? 's' : '';
   return !n ? ''
-    : state.sortError ? `<div class="errors">Couldn't sort ${n} new article${s}: ${esc(state.sortError)}. Tap refresh to try again.</div>`
+    : state.sortError ? `<div class="errors">Couldn't sort ${n} new article${s}: ${esc(state.sortError)}. It will try again when you come back.</div>`
     : `<div class="sorting">${SPIN}${views().length > 1 ? 'Sorting' : 'Translating'} ${n} new article${s}…</div>`;
 }
 
@@ -1242,7 +1243,6 @@ async function commitDraft() {
 $('#settingsBtn').onclick = openSheet;
 $('#sheetDone').onclick = () => history.back();
 scrim.onclick = () => history.back();
-$('#refreshBtn').onclick = () => loadAll(true); // spins while loading
 
 // Back button / gesture closes overlays.
 addEventListener('popstate', () => {

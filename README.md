@@ -36,7 +36,7 @@ Anyone can sign up (email + password, or Google). Each account has its own sourc
   - a reader view with cleaned-up article HTML,
   - right-to-left text support (e.g. Persian),
   - light and dark themes,
-  - no bounce or pull-to-refresh: only the article list scrolls (the hourly refresh keeps it current; the refresh button forces it),
+  - no refresh button, bounce or pull-to-refresh: the hourly refresh keeps it current, and the app checks for news whenever you open it or come back to it,
   - installable as an app (PWA) with an offline app shell.
 - **Analytics only with consent.** With `GA_MEASUREMENT_ID` set, Google Analytics loads only after a visitor agrees in the banner. See `public/privacy.html`.
 - **Private by default.** Everything needs an account. Sessions are signed cookies; Cognito tokens and your OpenAI key never reach the browser. Feed links can only point to public addresses. Only admins see the OpenAI cost.
