@@ -1,35 +1,50 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Readr - serverless RSS reader (Lambda + API Gateway + DynamoDB, optional custom domain)
+Description: >-
+  Readr (multi-user) - serverless RSS reader with accounts: Cognito (email + password, optional Google),
+  Lambda + HTTP API, DynamoDB (shared 24h articles with embeddings, per-user config/state, permanent reactions).
+  Everything is in this one stack and its own AWS Resource Group.
 
 Parameters:
-  AppPassword:
+  SessionSecret:
     Type: String
     NoEcho: true
-    MinLength: 8
-    Description: Password for the login screen (min. 8 characters). Required - the app is on the public internet and uses your OpenAI key.
+    MinLength: 32
+    Description: Random string (32+ characters) that signs session cookies. Changing it signs everyone out.
   OpenAIApiKey:
     Type: String
     NoEcho: true
-    Description: OpenAI API key used for translation.
-  PublicRead:
+    Description: OpenAI API key, for embeddings (sections) and translation.
+  AllowedEmails:
     Type: String
-    Default: 'false'
-    AllowedValues: ['true', 'false']
-    Description: true = anyone can read without the password (read-only; changes, reactions and translation still need it).
+    Default: ''
+    Description: Optional. Comma-separated emails and/or @domains that may use the app. Empty = anyone who signs up.
+  AdminEmails:
+    Type: String
+    Default: ''
+    Description: Optional. Comma-separated emails that see the OpenAI cost in Settings.
+  GoogleClientId:
+    Type: String
+    Default: ''
+    Description: Optional. Google OAuth client id, for "Continue with Google". Needs GoogleClientSecret too.
+  GoogleClientSecret:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: Optional. Google OAuth client secret.
   NativeLanguages:
     Type: String
     Default: en
-    Description: Comma-separated ISO codes of languages you read natively (e.g. en,de). Feeds in other languages get translated by default.
+    Description: Comma-separated ISO codes of languages readers read natively (e.g. en,de). Feeds in other languages get translated by default.
   OpenAIAdminKey:
     Type: String
     NoEcho: true
     Default: ''
-    Description: Optional OpenAI admin key (sk-admin-...), only used to show your real billed OpenAI cost in Settings.
+    Description: Optional OpenAI admin key (sk-admin-...), only used to show the real billed OpenAI cost to admins.
   OpenAIModel:
     Type: String
     Default: ''
-    Description: Optional, e.g. gpt-5.4-nano. Empty = newest cheap nano model.
+    Description: Optional chat model for translation, e.g. gpt-5.4-nano. Empty = newest cheap nano model.
   DomainName:
     Type: String
     Default: ''
@@ -43,17 +58,33 @@ Conditions:
   HasDomain: !And
     - !Not [!Equals [!Ref DomainName, '']]
     - !Not [!Equals [!Ref HostedZoneId, '']]
+  HasGoogle: !And
+    - !Not [!Equals [!Ref GoogleClientId, '']]
+    - !Not [!Equals [!Ref GoogleClientSecret, '']]
 
 Resources:
-  # Sources (permanent) plus the last 24h of articles, body translations and seen/read ids (TTL).
-  # 20/20 here plus 5/5 for reactions is exactly DynamoDB's always-free tier (25 RCU / 25 WCU per account and region).
+  # ---------------------------------------------------------------- group
+  # Every resource of this stack, in one place: AWS console → Resource Groups → <stack name>.
+  ResourceGroup:
+    Type: AWS::ResourceGroups::Group
+    Properties:
+      Name: !Ref AWS::StackName
+      Description: Readr multi-user backend (all resources of this CloudFormation stack)
+      ResourceQuery:
+        Type: CLOUDFORMATION_STACK_1_0
+        Query:
+          ResourceTypeFilters: [AWS::AllSupported]
+          StackIdentifier: !Ref AWS::StackId
+
+  # ---------------------------------------------------------------- data
+  # Shared: the last 24h of articles (with embeddings), body translations, OpenAI usage (all TTL).
+  # Per user: sources and sections (permanent), seen/read ids (TTL). On-demand: pay per request, no throttling.
   ReaderTable:
     Type: AWS::DynamoDB::Table
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      BillingMode: PROVISIONED
-      ProvisionedThroughput: { ReadCapacityUnits: 20, WriteCapacityUnits: 20 }
+      BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - { AttributeName: pk, AttributeType: S }
         - { AttributeName: sk, AttributeType: S }
@@ -62,32 +93,101 @@ Resources:
         - { AttributeName: sk, KeyType: RANGE }
       TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
 
-  # 👍 / 👎 with a full copy of each article. No TTL: kept forever, and retained if the stack is deleted.
+  # 👍 / 👎 per user and post, plus one full copy of each post. No TTL: kept forever, retained if the stack
+  # is deleted, and backed up continuously (point-in-time recovery, 35 days).
   ReactionsTable:
     Type: AWS::DynamoDB::Table
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      BillingMode: PROVISIONED
-      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
       AttributeDefinitions:
         - { AttributeName: pk, AttributeType: S }
         - { AttributeName: sk, AttributeType: S }
+        - { AttributeName: postId, AttributeType: S }
+        - { AttributeName: userId, AttributeType: S }
       KeySchema:
         - { AttributeName: pk, KeyType: HASH }
         - { AttributeName: sk, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: byPost # who reacted to a post, and how (only reaction items carry postId)
+          KeySchema:
+            - { AttributeName: postId, KeyType: HASH }
+            - { AttributeName: userId, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
 
-  # Function logs, deleted after 14 days (Lambda's default log group keeps them forever).
+  # ---------------------------------------------------------------- accounts
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: !Sub ${AWS::StackName}-users
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      Schema:
+        - { Name: email, AttributeDataType: String, Required: true, Mutable: true }
+      Policies:
+        PasswordPolicy: { MinimumLength: 8, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true, RequireSymbols: false }
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{ Name: verified_email, Priority: 1 }]
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Your Readr code
+        EmailMessage: 'Your Readr code is {####}'
+
+  # Cognito's hosted OAuth endpoint, used for "Continue with Google": https://<stack>-<account>.auth.<region>.amazoncognito.com
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref UserPool
+      Domain: !Sub ${AWS::StackName}-${AWS::AccountId}
+
+  GoogleProvider:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Condition: HasGoogle
+    Properties:
+      UserPoolId: !Ref UserPool
+      ProviderName: Google
+      ProviderType: Google
+      ProviderDetails:
+        client_id: !Ref GoogleClientId
+        client_secret: !Ref GoogleClientSecret
+        authorize_scopes: openid email profile
+      AttributeMapping:
+        email: email
+        email_verified: email_verified
+        name: name
+
+  # Public client (no secret): the server signs people in with USER_PASSWORD_AUTH and the OAuth code flow + PKCE.
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: !Sub ${AWS::StackName}-web
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile]
+      SupportedIdentityProviders: !If [HasGoogle, [COGNITO, !Ref GoogleProvider], [COGNITO]]
+      CallbackURLs: !If
+        - HasDomain
+        - - !Sub https://${DomainName}/auth/callback
+          - !Sub https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/auth/callback
+          - http://localhost:8787/auth/callback
+        - - !Sub https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/auth/callback
+          - http://localhost:8787/auth/callback
+
+  # ---------------------------------------------------------------- app
   ReaderLogs:
     Type: AWS::Logs::LogGroup
     DeletionPolicy: Delete
     Properties:
       LogGroupName: !Sub /aws/lambda/${AWS::StackName}-reader
       RetentionInDays: 14
-
-  # HTTP API in front of the function: gives the app an HTTPS URL and allows a custom domain.
-  ReaderApi:
-    Type: AWS::Serverless::HttpApi
 
   ReaderFunction:
     Type: AWS::Serverless::Function
@@ -105,22 +205,64 @@ Resources:
         Variables:
           DYNAMO_TABLE: !Ref ReaderTable
           REACTIONS_TABLE: !Ref ReactionsTable
-          OPENAI_ADMIN_KEY: !Ref OpenAIAdminKey
-          APP_PASSWORD: !Ref AppPassword
+          COGNITO_USER_POOL_ID: !Ref UserPool
+          COGNITO_CLIENT_ID: !Ref UserPoolClient
+          COGNITO_DOMAIN: !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com
+          GOOGLE_LOGIN: !If [HasGoogle, 'true', 'false']
+          APP_URL: !If [HasDomain, !Sub 'https://${DomainName}', '']
+          SESSION_SECRET: !Ref SessionSecret
+          ALLOWED_EMAILS: !Ref AllowedEmails
+          ADMIN_EMAILS: !Ref AdminEmails
           OPENAI_API_KEY: !Ref OpenAIApiKey
+          OPENAI_ADMIN_KEY: !Ref OpenAIAdminKey
           OPENAI_MODEL: !Ref OpenAIModel
           NATIVE_LANGUAGES: !Ref NativeLanguages
-          PUBLIC_READ: !Ref PublicRead
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref ReaderTable }
         - DynamoDBCrudPolicy: { TableName: !Ref ReactionsTable }
-      Events:
-        AllRequests: # $default route: every path and method goes to the function
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref ReaderApi
 
-  # ---- Optional custom domain (only created when DomainName and HostedZoneId are set) ----
+  # HTTP API, defined by hand (not as a SAM event) so the Cognito client can name its callback URL
+  # without a dependency loop: client → API, function → client, integration → function.
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub ${AWS::StackName}-api
+      ProtocolType: HTTP
+
+  HttpIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ReaderFunction.Arn
+      PayloadFormatVersion: '2.0'
+
+  HttpRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: $default # every path and method goes to the function
+      Target: !Sub integrations/${HttpIntegration}
+
+  HttpStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings: # a ceiling against abuse; far above what a handful of readers need
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+
+  HttpInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ReaderFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*
+
+  # ---------------------------------------------------------------- optional custom domain
   Certificate:
     Type: AWS::CertificateManager::Certificate
     Condition: HasDomain
@@ -144,9 +286,9 @@ Resources:
   CustomDomainMapping:
     Type: AWS::ApiGatewayV2::ApiMapping
     Condition: HasDomain
-    DependsOn: ReaderApiApiGatewayDefaultStage # stage created by SAM for ReaderApi
+    DependsOn: HttpStage
     Properties:
-      ApiId: !Ref ReaderApi
+      ApiId: !Ref HttpApi
       DomainName: !Ref CustomDomain
       Stage: $default
 
@@ -178,11 +320,22 @@ Outputs:
     Value: !If
       - HasDomain
       - !Sub https://${DomainName}/
-      - !Sub https://${ReaderApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/
+      - !Sub https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/
   ApiUrl:
     Description: Default API Gateway URL (always works, also when a custom domain is set).
-    Value: !Sub https://${ReaderApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/
+  GoogleRedirectUri:
+    Description: Add this as an "Authorized redirect URI" of your Google OAuth client.
+    Value: !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com/oauth2/idpresponse
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref UserPoolClient
+  CognitoDomain:
+    Value: !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com
   TableName:
     Value: !Ref ReaderTable
   ReactionsTableName:
     Value: !Ref ReactionsTable
+  ResourceGroup:
+    Value: !Ref ResourceGroup

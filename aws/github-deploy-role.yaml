@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   Lets GitHub Actions in one repository deploy the Readr stack with short-lived credentials (OIDC),
   so no AWS access keys are stored anywhere. Deploy once, by hand (see DEPLOY.md):
-  aws cloudformation deploy --template-file aws/github-deploy-role.yaml --stack-name rss-reader-github-oidc
+  aws cloudformation deploy --template-file aws/github-deploy-role.yaml --stack-name readr-multi-github-oidc
   --capabilities CAPABILITY_NAMED_IAM --region <region> --parameter-overrides GitHubRepo=<owner>/<repo> ...
 
 Parameters:
@@ -22,7 +22,7 @@ Parameters:
     Description: Only workflows running on this branch can use the role.
   AppStackName:
     Type: String
-    Default: rss-reader
+    Default: readr-multi
     Description: Name of the app stack; the role may only manage resources whose names start with it.
   HostedZoneId:
     Type: String
@@ -161,6 +161,37 @@ Resources:
                   Action: [route53:ChangeResourceRecordSets, route53:ListResourceRecordSets, route53:GetHostedZone]
                   Resource: !Sub arn:${AWS::Partition}:route53:::hostedzone/${HostedZoneId}
                 - !Ref AWS::NoValue
+              # Accounts. User pool ARNs carry a generated id, not the stack name, so these are account-wide.
+              - Sid: Cognito
+                Effect: Allow
+                Action:
+                  - cognito-idp:CreateUserPool
+                  - cognito-idp:UpdateUserPool
+                  - cognito-idp:DeleteUserPool
+                  - cognito-idp:DescribeUserPool
+                  - cognito-idp:CreateUserPoolClient
+                  - cognito-idp:UpdateUserPoolClient
+                  - cognito-idp:DeleteUserPoolClient
+                  - cognito-idp:DescribeUserPoolClient
+                  - cognito-idp:CreateUserPoolDomain
+                  - cognito-idp:UpdateUserPoolDomain
+                  - cognito-idp:DeleteUserPoolDomain
+                  - cognito-idp:DescribeUserPoolDomain
+                  - cognito-idp:CreateIdentityProvider
+                  - cognito-idp:UpdateIdentityProvider
+                  - cognito-idp:DeleteIdentityProvider
+                  - cognito-idp:DescribeIdentityProvider
+                  - cognito-idp:SetUserPoolMfaConfig
+                  - cognito-idp:GetUserPoolMfaConfig
+                  - cognito-idp:TagResource
+                  - cognito-idp:UntagResource
+                  - cognito-idp:ListTagsForResource
+                Resource: '*'
+              # The stack's own resource group.
+              - Sid: ResourceGroup
+                Effect: Allow
+                Action: [resource-groups:CreateGroup, resource-groups:DeleteGroup, resource-groups:GetGroup, resource-groups:GetGroupQuery, resource-groups:UpdateGroup, resource-groups:UpdateGroupQuery, resource-groups:Tag, resource-groups:Untag, resource-groups:GetTags, resource-groups:GetGroupConfiguration]
+                Resource: !Sub arn:${AWS::Partition}:resource-groups:*:${AWS::AccountId}:group/${AppStackName}*
               - Sid: DnsChanges
                 Effect: Allow
                 Action: [route53:GetChange, route53:ListHostedZones, route53:ListHostedZonesByName]

@@ -70,6 +70,6 @@ http.createServer(async (req, res) => {
   const lan = Object.values(os.networkInterfaces()).flat().find((i) => i?.family === 'IPv4' && !i.internal)?.address;
   console.log(`RSS reader running:\n  Local:   http://localhost:${PORT}\n  Network: ${lan ? `http://${lan}:${PORT}` : '(none)'}`);
   console.log(`Storage: ${storage.kind}${process.env.DYNAMO_TABLE ? ` (${process.env.DYNAMO_TABLE})` : ''}`);
-  console.log(`Translation: ${app.info.translation ? `enabled (${app.info.model})` : 'DISABLED — no OPENAI_API_KEY found in .env'}`);
-  if (app.info.auth) console.log(app.info.publicRead ? 'Login: password to change things; reading is open to everyone' : 'Login: password required');
+  console.log(`AI: ${app.info.translation ? `enabled (${app.info.model}, sections by ${app.info.embedModel})` : 'DISABLED — no OPENAI_API_KEY found in .env'}`);
+  console.log(app.info.accounts ? `Accounts: Cognito${app.info.google ? ' (email + Google)' : ' (email)'}` : 'Accounts: none (no COGNITO_USER_POOL_ID): single local user, no login');
 });

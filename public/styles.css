@@ -359,6 +359,14 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 .login-box .field { text-align: center; }
 .login-box .btn { width: 100%; }
 .login-err { min-height: 18px; font-size: 13px; color: var(--muted); }
+.login-box .field { width: 100%; }
+.login-note { font-size: 14px; color: var(--text); text-align: center; }
+.login-or { width: 100%; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.login-or::before, .login-or::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .3; }
+.login-box .google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; }
+.login-box .google svg { width: 18px; height: 18px; }
+.login-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; }
+.login-links button { background: none; border: 0; padding: 4px; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
 
 @media (max-width: 480px) {
   h1 { font-size: 19px; }

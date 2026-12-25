@@ -1,21 +1,19 @@
-# Deploying Readr to AWS
+# Deploying Readr (multi-user) to AWS
 
-GitHub Actions deploys Readr (`.github/workflows/deploy.yml`) to one CloudFormation stack, defined in `template.yaml`. Every push to `main` deploys, and you can also start a deploy by hand under **Actions → Deploy to AWS → Run workflow**.
+GitHub Actions (`.github/workflows/deploy.yml`) deploys the multi-user Readr to **its own CloudFormation stack**, `readr-multi` by default, defined in `template.yaml`. It never touches a single-user `rss-reader` stack: it uses its own secret names (`MULTI_AWS_ROLE_ARN`, `MULTI_STACK_NAME`). Every push to the `multi-user` branch deploys; you can also run it by hand under **Actions → Deploy to AWS → Run workflow**.
 
-| Part | AWS service | Cost for one person |
-|---|---|---|
-| App and API | **Lambda** behind an **API Gateway HTTP API** (HTTPS included) | Lambda: always-free tier. API Gateway: free for 12 months, then about $1 per million requests |
-| Sources and the last 24h of articles, read/seen state | **DynamoDB** table; everything but the sources deletes itself after 24h | Always-free tier (20 read/20 write capacity) |
-| 👍 / 👎 reactions with full article copies | A second **DynamoDB** table, kept forever | Always-free tier (5/5; both tables together use exactly the free 25/25) |
-| Logs | **CloudWatch Logs**, 14-day retention | Free at this volume |
-| Custom domain (optional) | **ACM** certificate and **Route 53** records | Free in an existing hosted zone |
-| Deployment files | S3 bucket created by SAM | A few cents at most |
+All of the stack's resources are collected in one **AWS Resource Group** with the stack's name (console → Resource Groups), and tagged `app=readr`.
 
-You need:
-- an AWS account,
-- your fork of this repository on GitHub,
-- an OpenAI API key, for AI sections and translation,
-- for a custom domain: a Route 53 hosted zone in the same AWS account.
+| Part | AWS service |
+|---|---|
+| Accounts: email + password, optional Google | **Cognito** user pool, hosted OAuth domain, Google identity provider |
+| App and API | **Lambda** behind an **API Gateway HTTP API** (throttled at 50 req/s) |
+| Shared last-24h articles with embeddings, per-user sources/sections and seen/read | **DynamoDB** table, on-demand; articles and caches delete themselves after 24h |
+| 👍 / 👎 per user and post, with one full copy of each post | A second **DynamoDB** table, kept forever, point-in-time recovery on, index `byPost` |
+| Logs | **CloudWatch Logs**, 14-day retention |
+| Custom domain (optional) | **ACM** certificate and **Route 53** records |
+
+Cost for a handful of readers is a few cents a month on AWS (Cognito is free up to 10,000 monthly active users with the Lite tier; DynamoDB on-demand charges per request). OpenAI: each article is embedded once for everybody (`text-embedding-3-small`, about $0.02 per million tokens, so practically free); headline translation runs once per article too; sections cost one small call when created or edited.
 
 ## 1. Create the GitHub deploy role (once)
 
@@ -35,59 +33,71 @@ Then create the role with any admin credentials, for example in **AWS CloudShell
 
 ```sh
 aws cloudformation deploy --template-file github-deploy-role.yaml \
-  --stack-name rss-reader-github-oidc --capabilities CAPABILITY_NAMED_IAM --region eu-central-1 \
+  --stack-name readr-multi-github-oidc --capabilities CAPABILITY_NAMED_IAM --region eu-central-1 \
   --parameter-overrides \
-    GitHubRepo=<owner>/<repo> \
+    GitHubRepo=<owner>/<repo> AppStackName=readr-multi Branch=multi-user \
     ImmutableRepoSubject=<owner@id/repo@id, or leave out> \
     HostedZoneId=<zone id, only for a custom domain>
 
-aws cloudformation describe-stacks --stack-name rss-reader-github-oidc --region eu-central-1 \
+aws cloudformation describe-stacks --stack-name readr-multi-github-oidc --region eu-central-1 \
   --query "Stacks[0].Outputs[?OutputKey=='RoleArn'].OutputValue" --output text
 ```
 
-The printed **role ARN** goes into the `AWS_ROLE_ARN` secret.
+The printed **role ARN** goes into the `MULTI_AWS_ROLE_ARN` secret. (`Branch=multi-user` lets that branch deploy; when the branch is merged, redeploy the role with `Branch=main` and change the workflow trigger.)
 
 Other options:
-- If your account already has GitHub's OIDC provider, add `CreateOidcProvider=false`.
-- If you'll use a different `STACK_NAME`, add `AppStackName=<name>`.
+- If your account already has GitHub's OIDC provider (it does if you deployed the single-user Readr), add `CreateOidcProvider=false`.
+- If you'll use a different `MULTI_STACK_NAME`, set `AppStackName=<name>` to match (lowercase).
 - To change the role later, run the same command again. Parameters you leave out keep their previous values.
 
 ## 2. Add repository secrets
 
-On GitHub, open **Settings → Secrets and variables → Actions → New repository secret**. The names match `.env.example`.
+**Settings → Secrets and variables → Actions → New repository secret**:
 
 | Secret | |
 |---|---|
-| `APP_PASSWORD` | **required**, at least 8 characters. The app is on the public internet and spends your OpenAI credits, so the deploy refuses to run without it. |
+| `SESSION_SECRET` | **required**: 32+ random characters (`openssl rand -hex 32`). Signs session cookies; changing it signs everyone out |
 | `OPENAI_API_KEY` | required |
-| `AWS_ROLE_ARN` | required: the role from step 1 |
+| `MULTI_AWS_ROLE_ARN` | required: the role from step 1 |
 | `AWS_REGION` | required, e.g. `eu-central-1` |
-| `PUBLIC_READ` | optional, `true` or `false` (default). `true` lets anyone read without the password, read-only |
+| `ALLOWED_EMAILS` | optional: comma-separated emails and/or `@domain.com` allowed in. **Empty = anyone can sign up** and use your OpenAI key, so set it for a private instance |
+| `ADMIN_EMAILS` | optional: who sees the OpenAI cost in Settings |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional: enables "Continue with Google" (step 4) |
 | `NATIVE_LANGUAGES` | optional, e.g. `en,de` (default `en`) |
-| `OPENAI_MODEL` | optional. If empty, the newest nano model is picked |
-| `OPENAI_ADMIN_KEY` | optional: an OpenAI admin key (`sk-admin-…`, from your organization settings). With it, Settings shows the real billed OpenAI cost of the last 30 days, instead of an estimate |
-| `STACK_NAME` | optional, default `rss-reader`. Must match `AppStackName` from step 1 |
-| `DOMAIN_NAME` | optional, e.g. `rss.example.com` |
-| `HOSTED_ZONE_ID` | needed with `DOMAIN_NAME`: the Route 53 hosted zone id of the parent domain |
+| `OPENAI_MODEL` | optional chat model for translation. If empty, the newest nano model is picked |
+| `OPENAI_ADMIN_KEY` | optional: shows the real billed OpenAI cost to admins |
+| `MULTI_STACK_NAME` | optional, default `readr-multi`, lowercase. Must match `AppStackName` from step 1 |
+| `DOMAIN_NAME`, `HOSTED_ZONE_ID` | optional custom domain, e.g. `news.example.com` |
 
-With the GitHub CLI you can upload them all from your `.env` in one go: `gh secret set -f .env`. Delete empty lines first; GitHub rejects empty secrets.
-
-Values must not contain spaces or quotes. The workflow checks this and the required secrets before it deploys.
+Values must not contain spaces or quotes. The workflow checks this before it deploys.
 
 ## 3. Deploy
 
-1. Push to `main`, or run the workflow by hand.
+1. Push to `multi-user`, or run the workflow by hand.
 2. The run's summary shows **🚀 Deployed:** with your URL. That's `https://<your domain>/` with a custom domain, otherwise `https://<id>.execute-api.<region>.amazonaws.com/`.
    - With a domain, the first deploy takes a few extra minutes while the certificate is verified.
    - If DNS servers cached the name before it existed, it can take up to about 15 minutes to resolve everywhere.
-3. Open the URL, log in, and add your sources, or import an OPML file. On a phone, choose **Add to Home Screen**.
+3. Open the URL, create an account (or continue with Google), and add your sources, or import an OPML file. On a phone, choose **Add to Home Screen**.
+
+## 4. Google login (optional)
+
+1. Deploy once without Google. The run summary shows the **Google OAuth redirect URI**, `https://<stack>-<account id>.auth.<region>.amazoncognito.com/oauth2/idpresponse`.
+2. In Google Cloud Console → APIs & Services → Credentials, create an **OAuth client ID** (type *Web application*). Add that URI under *Authorized redirect URIs*. On the consent screen, the scopes `openid`, `email` and `profile` are enough.
+3. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as secrets and deploy again. The login page now shows **Continue with Google**.
+
+A Google sign-in and an email sign-up with the same address are two separate accounts.
+
+## Testing accounts locally
+
+`npm start` without `COGNITO_USER_POOL_ID` runs as one local user without login. To test real accounts against the deployed pool, put the stack outputs `UserPoolId`, `UserPoolClientId` and `CognitoDomain` into `.env` as `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`, `COGNITO_DOMAIN`, plus a `SESSION_SECRET`. `http://localhost:8787/auth/callback` is an allowed callback, so Google works locally too (`GOOGLE_LOGIN=true`).
 
 ## Notes
 
-- **Updating:** push to `main`. The DynamoDB tables and their data are kept. The template marks both tables `Retain`, so they survive even if you delete the stack.
+- **Updating:** push to `multi-user`. The DynamoDB tables and their data are kept. The template marks both tables `Retain`, so they survive even if you delete the stack.
 - **Updating the deploy role:** if `aws/github-deploy-role.yaml` changed (for example, it now allows the log group), run the same `aws cloudformation deploy` command from step 1 again before pushing.
-- **Logging out:** **Sources → Log out**. Changing `APP_PASSWORD` and redeploying logs out every device.
-- **Logs:** CloudWatch → Log groups → `/aws/lambda/<stack>-reader` (kept 14 days). Deploys from before this change logged to `/aws/lambda/<stack>-ReaderFunction-…`, which keeps logs forever. Delete that log group by hand.
+- **Logging out:** **Sources → Log out**. Changing `SESSION_SECRET` and redeploying logs out everyone.
+- **Data kept if you delete the stack:** both tables and the user pool are `Retain`.
+- **Logs:** CloudWatch → Log groups → `/aws/lambda/<stack>-reader` (kept 14 days).
 - **Custom domain:** if the name already has a DNS record, delete that record first, or the deploy fails.
-- **Removing everything:** in CloudShell, run `aws cloudformation delete-stack --stack-name rss-reader` (and the same for `rss-reader-github-oidc`). Delete the two DynamoDB tables by hand if you want the data gone too.
+- **Removing everything:** in CloudShell, run `aws cloudformation delete-stack --stack-name readr-multi` (and the same for `readr-multi-github-oidc`). Delete the two DynamoDB tables and the Cognito user pool by hand if you want the data gone too.
 - **Seeing what gets uploaded:** run `npm run build:aws` and look in `.aws-build/`.

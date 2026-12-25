@@ -1,5 +1,6 @@
-// Readr — mobile-first RSS client. Sections are horizontal pages (swipe to switch); the server's AI
-// puts every article of the last 24h into one of them.
+// Readr — mobile-first RSS client. Sections are horizontal pages (swipe to switch); the server puts every
+// article of the last 24h into one of them (the nearest by embedding). Each account has its own sources,
+// sections, seen/read state and reactions.
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -55,10 +56,7 @@ async function api(path, opts = {}) {
 // Local sets stay the source of truth for instant UI; the server merges ids from every device.
 const pending = { seen: new Set(), read: new Set() };
 let syncTimer;
-// Guests (no password, read-only) keep seen/read on their own device only.
-const isGuest = () => !!state.config?.guest;
 function queueSync(kind, id) {
-  if (isGuest()) return;
   pending[kind].add(id);
   clearTimeout(syncTimer);
   syncTimer = setTimeout(pushState, 2000);
@@ -73,7 +71,6 @@ function pushState(keepalive = false) {
     .catch(() => { body.seen.forEach((id) => pending.seen.add(id)); body.read.forEach((id) => pending.read.add(id)); }); // retry later
 }
 async function pullState() {
-  if (isGuest()) return [];
   try {
     const { seen = [], read = [] } = await api('/api/state');
     seen.forEach((id) => seenSet.add(id)); read.forEach((id) => readSet.add(id));
@@ -98,7 +95,6 @@ const THUMB_UP = '<svg viewBox="0 0 24 24"><path d="M7 10v11H4a1 1 0 0 1-1-1v-9a
 const THUMB_DOWN = '<svg viewBox="0 0 24 24"><path d="M17 14V3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3z"/><path d="M17 14l-4.2 7.4a1.9 1.9 0 0 1-3.5-1.3L10 15H4.7a2 2 0 0 1-2-2.4l1.5-7.5A2.5 2.5 0 0 1 6.6 3H17"/></svg>';
 
 function reactHtml(id) {
-  if (isGuest()) return '';
   const v = state.reactions.get(id);
   const btn = (r, icon, label) =>
     `<button data-r="${r}" class="${v === r ? 'on' : ''}" aria-pressed="${v === r}" aria-label="${label}" title="${label}">${icon}</button>`;
@@ -138,7 +134,6 @@ async function toggleReaction(item, r) {
   }
 }
 async function loadReactions() {
-  if (isGuest()) return;
   try {
     const { reactions = [] } = await api('/api/reactions');
     state.reactions = new Map(reactions.map((r) => [r.id, r.v]));
@@ -146,35 +141,96 @@ async function loadReactions() {
 }
 
 /* ------------------------------ login ------------------------------ */
-function showLogin() {
-  if ($('#login')) return;
+// Sign in, create an account, confirm it with the emailed code, or reset a forgotten password.
+// Google goes through /auth/google (a full-page redirect to Google and back).
+const GOOGLE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9h-4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.4 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.8l4-3z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8z"/></svg>';
+let authInfo = null;
+const LOGIN_MODES = {
+  signin: { title: 'Sign in', fields: ['email', 'password'], submit: 'Sign in', url: '/api/auth/login' },
+  signup: { title: 'Create an account', fields: ['email', 'newpassword'], submit: 'Create account', url: '/api/auth/signup' },
+  confirm: { title: 'Check your email', fields: ['email', 'code'], submit: 'Confirm', url: '/api/auth/confirm', note: 'We sent you a code. Enter it to finish.' },
+  forgot: { title: 'Reset your password', fields: ['email'], submit: 'Send code', url: '/api/auth/forgot' },
+  reset: { title: 'Choose a new password', fields: ['email', 'code', 'newpassword'], submit: 'Set password', url: '/api/auth/reset', note: 'We sent you a code.' },
+};
+const FIELD = {
+  email: (v) => `<input class="field" type="email" name="email" placeholder="Email" autocomplete="username" value="${esc(v)}" required>`,
+  password: () => '<input class="field" type="password" name="password" placeholder="Password" autocomplete="current-password" required>',
+  newpassword: () => '<input class="field" type="password" name="password" placeholder="Password (8+ characters, Aa1)" autocomplete="new-password" minlength="8" required>',
+  code: () => '<input class="field" name="code" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" required>',
+};
+async function showLogin(mode = 'signin', email = '', message = '') {
+  authInfo ||= await fetch('/api/auth/info').then((r) => r.json()).catch(() => ({ google: false }));
+  const m = LOGIN_MODES[mode];
+  $('#login')?.remove();
   document.body.insertAdjacentHTML('beforeend', `
-    <form class="login" id="login">
+    <form class="login" id="login" novalidate>
       <div class="login-box">
         ${$('.asterisk').outerHTML}
         <h2>Readr</h2>
-        <p>${esc(location.host)}</p>
-        <input class="field" type="password" name="password" placeholder="Password" autocomplete="current-password" required autofocus>
-        <button class="btn" type="submit">Log in</button>
-        ${isGuest() ? '<button class="btn ghost" type="button" id="loginCancel">Just reading</button>' : ''}
-        <div class="login-err" aria-live="polite"></div>
+        <p>${esc(m.title)}</p>
+        ${m.note ? `<div class="login-note">${esc(m.note)}</div>` : ''}
+        ${m.fields.map((f) => FIELD[f](email)).join('')}
+        <button class="btn" type="submit">${esc(m.submit)}</button>
+        <div class="login-err" aria-live="polite">${esc(message)}</div>
+        ${mode === 'signin' && authInfo.google ? `<div class="login-or"><span>or</span></div><a class="btn ghost google" href="/auth/google">${GOOGLE_ICON}Continue with Google</a>` : ''}
+        <div class="login-links">
+          ${mode === 'signin' ? '<button type="button" data-mode="signup">Create an account</button><button type="button" data-mode="forgot">Forgot password?</button>' : '<button type="button" data-mode="signin">Back to sign in</button>'}
+          ${mode === 'confirm' ? '<button type="button" data-act="resend">Send the code again</button>' : ''}
+        </div>
       </div>
     </form>`);
-  $('#loginCancel')?.addEventListener('click', () => $('#login').remove());
-  $('#login').addEventListener('submit', async (e) => {
+  const form = $('#login'), err = $('.login-err', form);
+  (form.querySelector('input:not([value]), input[value=""]') || form.querySelector('input'))?.focus();
+  form.addEventListener('click', async (e) => {
+    const b = e.target.closest('button[type=button]');
+    if (!b) return;
+    if (b.dataset.mode) return showLogin(b.dataset.mode, form.email?.value || email);
+    if (b.dataset.act === 'resend') {
+      try { await post('/api/auth/resend', { email: form.email.value }); err.textContent = 'Sent. Check your inbox.'; } catch (ex) { err.textContent = ex.message; }
+    }
+  });
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const form = e.target, err = $('.login-err', form);
-    err.textContent = '';
+    if (!form.reportValidity()) return;
+    const data = Object.fromEntries(new FormData(form));
+    const btn = $('button[type=submit]', form);
+    err.textContent = ''; btn.disabled = true;
     try {
-      const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: form.password.value }) });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Login failed');
-      location.reload();
+      const out = await post(m.url, data);
+      if (mode === 'signin') return afterLogin();
+      if (mode === 'signup') return out.confirm ? showLogin('confirm', data.email) : showLogin('signin', data.email, 'Account created. Sign in.');
+      if (mode === 'confirm') return showLogin('signin', data.email, 'Email confirmed. Sign in.');
+      if (mode === 'forgot') return showLogin('reset', data.email);
+      if (mode === 'reset') return showLogin('signin', data.email, 'Password changed. Sign in.');
     } catch (ex) {
+      if (/confirm your email/i.test(ex.message)) return showLogin('confirm', data.email, ex.message);
       err.textContent = ex.message;
-      form.password.select();
+      btn.disabled = false;
     }
   });
 }
+async function post(url, body) {
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+const afterLogin = () => location.replace('/');
+
+// This device's lists belong to whoever was signed in: start clean when someone else signs in, or on logout.
+function forgetDevice() {
+  cache.clear();
+  ['read', 'seen', 'catIndex'].forEach((k) => localStorage.removeItem(k));
+  readSet.clear(); seenSet.clear();
+  if ('caches' in self) caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});
+}
+function checkUser(config) {
+  const id = config?.user?.id;
+  if (!id) return;
+  if (localStorage.getItem('uid') && localStorage.getItem('uid') !== id) forgetDevice();
+  localStorage.setItem('uid', id);
+}
+
 // Translation goes out in small batches (a few in parallel) so every request finishes well inside
 // API Gateway's 30 s limit; onBatch lets callers show results as soon as each batch lands.
 const TR_BATCH = 40, TR_PARALLEL = 3;
@@ -483,7 +539,7 @@ async function loadAll(refresh = false, poll = false) {
       state.items = data.items; state.pending = data.pending; state.sortError = data.sortError; state.late = data.late || 0; state.time = Date.now();
       if (live) state.errors = data.errors; // a stored answer doesn't know which sources failed
       if (refresh) pages.forEach((p) => delete p.dataset.sig); // full re-render applies seen/read styling
-      $('#settingsBtn').classList.toggle('alert', !isGuest() && state.errors.length > 0);
+      $('#settingsBtn').classList.toggle('alert', state.errors.length > 0);
       renderAll(poll);
       if (live) cache.set('articles', data);
       schedulePoll();
@@ -497,8 +553,8 @@ async function loadAll(refresh = false, poll = false) {
   })();
   return state.loading;
 }
-// Fetch and sort what's new (guests only ever get what's stored).
-const loadFresh = () => (isGuest() ? loadAll() : loadAll(false, true));
+// Fetch and sort what's new.
+const loadFresh = () => loadAll(false, true);
 // The server sorts new articles in time-boxed rounds; ask again until it's done.
 let pollTimer, polls = 0;
 function schedulePoll() {
@@ -547,7 +603,7 @@ function dayLabel(ts) {
 }
 
 const FOOTER = `<footer class="foot">
-  <p><b>Readr</b> is a minimal RSS reader for one person. It keeps only the last 24 hours, and AI sorts every article into a few sections.
+  <p><b>Readr</b> is a minimal RSS reader. It keeps only the last 24 hours, and AI sorts every article into a few sections of your own.
     No endless feed: once you've read what's here, you're done.</p>
   <p>© shervn · <a href="https://github.com/shervn/rss-viewer" target="_blank" rel="noopener">Open source on GitHub</a> · MIT</p>
 </footer>`;
@@ -677,7 +733,7 @@ const reader = $('#reader');
 let current = null;
 
 function openReader(item, card) {
-  current = { item, mode: wantsTr(item) && !isGuest() ? 'en' : 'orig', translated: null, content: state.bodies.get(item.id) ?? null };
+  current = { item, mode: wantsTr(item) ? 'en' : 'orig', translated: null, content: state.bodies.get(item.id) ?? null };
   readSet.add(item.id); saveRead(); queueSync('read', item.id);
   card?.classList.add('read');
   $('#openBtn').href = item.link || '#';
@@ -712,12 +768,12 @@ function renderArticle() {
   const { item, mode } = current;
   const feed = feedById(item.feedId);
   const en = mode === 'en';
-  const canTr = state.config.translation?.enabled && !isGuest();
+  const canTr = state.config.translation?.enabled;
   const seg = $('#langSeg');
   seg.hidden = !canTr;
   seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
 
-  const title = en || isGuest() ? enTitle(item) || item.title : item.title;
+  const title = en ? enTitle(item) || item.title : item.title;
   const date = item.date ? new Date(item.date).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const art = $('#article');
   art.innerHTML = `
@@ -836,7 +892,7 @@ const ICON = {
 let usage = null;
 const usd = (v) => `$${v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2)}`;
 function usageHtml() {
-  if (!state.config.translation?.enabled) return '';
+  if (!state.config.translation?.enabled || !state.config.user?.admin) return '';
   if (!usage) return `<div class="usage">OpenAI, last 30 days: …</div>`;
   if (usage.error) return `<div class="usage">OpenAI cost unavailable: ${esc(usage.error)}</div>`;
   const tokens = `${(usage.tokens / 1000).toFixed(usage.tokens < 10000 ? 1 : 0)}k tokens`;
@@ -846,7 +902,7 @@ function usageHtml() {
   return `<div class="usage">OpenAI, last 30 days: ${main}${usage.billedError ? `<br><span>Couldn't read billing (${esc(usage.billedError)}); ≈ ${usd(usage.estimate)} estimated</span>` : ''}</div>`;
 }
 async function loadUsage() {
-  if (!state.config.translation?.enabled) return;
+  if (!state.config.translation?.enabled || !state.config.user?.admin) return;
   try { usage = await api('/api/usage'); } catch (e) { usage = { error: e.message }; }
   const el = $('#sheetBody .usage');
   if (el) el.outerHTML = usageHtml();
@@ -861,7 +917,7 @@ function renderSheet() {
     ${trOn ? '' : `<div class="hint">AI is off: add <code>OPENAI_API_KEY=…</code> to .env and restart the server. Without it, everything shows in one list.</div>`}
     <div class="group" id="sections">
       <div class="group-head"><h3>Sections</h3><button class="mini" data-act="addsec" aria-label="Add section">${ICON.plus}</button></div>
-      <div class="note">AI puts every article into the one section it fits best. A short description helps it decide.</div>
+      <div class="note">Every article goes into the one section it fits best, by topic. A short description helps.</div>
       ${sections.map((sec, si) => `
         <div class="sec-row" data-si="${si}">
           <div class="sec-fields">
@@ -899,15 +955,16 @@ function renderSheet() {
       <label class="btn ghost">Import OPML<input type="file" accept=".opml,.xml,text/xml" id="opmlFile" hidden></label>
       <a class="btn ghost" href="/api/opml" download id="exportBtn">Export OPML</a>
     </div>
-    ${state.config.auth ? '<button class="btn ghost" id="logoutBtn" style="width:100%;margin-top:10px">Log out</button>' : ''}
+    ${state.config.accounts ? `<div class="hint" style="padding-top:14px">Signed in as <b>${esc(state.config.user?.email || '')}</b></div><button class="btn ghost" id="logoutBtn" style="width:100%;margin-top:6px">Log out</button>` : ''}
     <div class="hint" style="padding-top:10px">Import adds the file's feeds (its folders are ignored) and isn't kept. Export downloads your sources as an OPML file.</div>`;
 }
 
 $('#sheetBody').addEventListener('click', async (e) => {
   if (e.target.closest('#logoutBtn')) {
     await fetch('/api/logout', { method: 'POST' });
-    cache.clear();
-    location.reload();
+    forgetDevice();
+    localStorage.removeItem('uid');
+    location.replace('/');
     return;
   }
   if (e.target.closest('#exportBtn') && draft && JSON.stringify(draft) !== JSON.stringify(configOf(state.config))) {
@@ -1033,20 +1090,15 @@ const showDate = () => {
 };
 showDate();
 narrow.addEventListener('change', () => { showDate(); measureHeader(); });
-function setupGuest() { // the sliders button becomes "Log in"
-  if (!isGuest()) return;
-  const b = $('#settingsBtn');
-  b.setAttribute('aria-label', 'Log in'); b.title = 'Log in';
-  b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l4 4-4 4M14 12H4"/></svg>';
-  b.onclick = showLogin;
-}
 // Start: show the last session's list at once (from this device), then what the server has stored
 // (fast), then the full update with fresh feeds and sorting.
 (async () => {
+  const loginError = new URLSearchParams(location.search).get('login_error');
+  if (loginError) { history.replaceState(null, '', '/'); forgetDevice(); return showLogin('signin', '', loginError); }
   snapshotSeen();
   const cachedConfig = cache.get('config'), cachedArticles = cache.get('articles');
   if (cachedConfig) {
-    state.config = cachedConfig; setupGuest();
+    state.config = cachedConfig;
     if (cachedArticles?.items) Object.assign(state, { items: cachedArticles.items, errors: cachedArticles.errors || [], pending: 0 });
     buildShell();
   }
@@ -1056,16 +1108,15 @@ function setupGuest() { // the sliders button becomes "Log in"
     const storedReq = configReq.then(() => api('/api/articles')).catch(() => null);
     const prevShell = state.config && JSON.stringify([views(), state.config.feeds.length > 0]);
     state.config = await configReq;
+    checkUser(state.config);
     cache.set('config', state.config);
-    setupGuest();
     const [synced] = await Promise.all([pullState(), loadReactions()]); // other devices' seen/read + reactions
     synced.forEach((id) => shownSeen.add(id)); // only those: what you're seeing right now doesn't dim yet
     const stored = await storedReq;
     if (stored?.items) Object.assign(state, { items: stored.items, pending: 0, time: Date.now() });
-    if (isGuest() && stored) cache.set('articles', stored);
     if (prevShell !== JSON.stringify([views(), state.config.feeds.length > 0])) buildShell();
     else { pages.forEach((p) => delete p.dataset.sig); renderAll(true); }
-    if (!isGuest() || !stored) loadFresh();
+    loadFresh();
   } catch (e) {
     if (state.items) toast(`Offline: showing the last list. ${e.message}`);
     else if (!$('#login')) pager.innerHTML = `<section class="page"><div class="empty"><div class="big">⚠️</div>Can't reach the server.<br>${esc(e.message)}</div></section>`;
