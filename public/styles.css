@@ -415,7 +415,7 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 
 /* ------------------------------ landing (signed out) ------------------------------ */
 .wordmark { font-family: var(--font-head); font-weight: 900; letter-spacing: -.01em; }
-.wordmark .rss { background: var(--color-bg-song); color: var(--color-text-dark); border-radius: 4px; padding: 0 .06em; margin-left: 0; }
+.wordmark { color: var(--text); }
 body.signed-out .topbar, body.signed-out .pager { visibility: hidden; }
 .landing { position: fixed; inset: 0; z-index: 100; overflow-y: auto; overscroll-behavior: none; background: var(--bg); color: var(--text); font-family: var(--font-ui); -webkit-overflow-scrolling: touch; }
 .l-top { display: flex; align-items: center; justify-content: space-between; max-width: 1040px; margin: 0 auto; padding: calc(var(--top) + 18px) 20px 0; }
@@ -494,3 +494,10 @@ body.signed-out .topbar, body.signed-out .pager { visibility: hidden; }
 /* older articles load as you reach the end of a section */
 .more-sentinel { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 22px 0; font-family: var(--font-ui); font-size: 13px; color: var(--faint); }
 .more-sentinel svg { width: 15px; height: 15px; animation: spin .9s linear infinite; }
+
+/* landing: why RSS */
+.l-rss { display: flex; gap: 20px; align-items: flex-start; margin-top: 14px; padding: 22px; border-radius: 12px; background: var(--surface-2); }
+.l-rss h3 { margin: 0 0 6px; font-family: var(--font-head); font-size: 17px; font-weight: 700; }
+.l-rss p { margin: 0; font-family: var(--font-text); font-size: 15px; line-height: 1.6; color: var(--muted); }
+.l-rss-mark { flex: none; width: 56px; height: 56px; border-radius: 12px; display: grid; place-items: center; background: #EE802F; color: #fff; font-family: var(--font-head); font-weight: 900; font-size: 15px; letter-spacing: .02em; }
+@media (max-width: 760px) { .l-rss { flex-direction: column; gap: 12px; } }

@@ -164,7 +164,7 @@ const FIELD = {
   code: () => '<input class="field" name="code" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" required>',
 };
 // Signed out: the landing page (what HouRSS is, why, how) with the sign-in card in the hero.
-const WORDMARK = '<span class="wordmark">Hou<span class="rss">RSS</span></span>';
+const WORDMARK = '<span class="wordmark">hourss</span>';
 const WHY = [
   ['It ends', 'Only the last 24 hours, nothing older. No infinite scroll: read what is there, and you are done for the day.'],
   ['Your topics, not a feed algorithm', 'You name a few sections, like <i>Iran</i>, <i>AI research</i> or <i>Munich</i>. Every article lands in the one it fits best, whichever outlet wrote it.'],
@@ -193,6 +193,16 @@ function landingHtml() {
     <section class="l-section" id="why">
       <h2>Why HouRSS</h2>
       <div class="l-grid">${WHY.map(([t, d]) => `<div class="l-tile"><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
+      <div class="l-rss">
+        <div class="l-rss-mark">RSS</div>
+        <div>
+          <h3>RSS is the web's best-kept secret</h3>
+          <p>Since 1999, almost every news site, blog, podcast and YouTube channel has published a feed: a simple list of
+            its newest posts that anyone can read. No account with the publisher, no algorithm deciding what you see,
+            no tracking, nothing to unfollow you. You subscribe to the source itself, and you get everything it publishes,
+            in order. It's open, free and quietly everywhere, and HouRSS is just a calm way to read it.</p>
+        </div>
+      </div>
     </section>
     <section class="l-section" id="how">
       <h2>How it works</h2>
