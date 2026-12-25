@@ -173,9 +173,8 @@ const WHY = [
 ];
 const HOW = [
   ['Add your sources', 'Paste a site or feed link, import an OPML file from another reader, or tap from a list of good suggestions.'],
-  ['Describe your sections', 'A name and a few words each. HouRSS understands topics, so <i>"startups, VC, big tech"</i> is enough.'],
+  ['Sort it your way', 'Make whatever sections you want: by topic, place or anything else, like <i>Iran</i>, <i>AI research</i> or <i>Munich events</i>. A name and a few words each is enough; HouRSS files every article into the one it fits.'],
   ['HouRSS reads every hour', 'Every hour it fetches all sources, files new articles into your sections and translates what you asked for, so it is ready when you open it.'],
-  ['Swipe through, then close it', 'One section per page. 👍 / 👎 what you liked; read articles dim. When the sections are empty, so is your inbox.'],
 ];
 function landingHtml() {
   return `<div class="landing" id="login">
