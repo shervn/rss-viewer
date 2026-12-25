@@ -69,7 +69,7 @@ Resources:
     Type: AWS::ResourceGroups::Group
     Properties:
       Name: !Ref AWS::StackName
-      Description: Readr multi-user backend (all resources of this CloudFormation stack)
+      Description: Readr multi-user backend - all resources of this CloudFormation stack
       ResourceQuery:
         Type: CLOUDFORMATION_STACK_1_0
         Query:
