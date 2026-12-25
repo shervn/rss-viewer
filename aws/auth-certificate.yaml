@@ -1,0 +1,29 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Certificate for the Cognito custom sign-in domain (e.g. auth.hourss.app). Cognito serves custom domains
+  through CloudFront, so the certificate must live in us-east-1. Deploy once, by hand (see DEPLOY.md):
+  aws cloudformation deploy --region us-east-1 --template-file aws/auth-certificate.yaml
+  --stack-name readr-multi-auth-cert --parameter-overrides AuthDomainName=auth.hourss.app HostedZoneId=<zone>
+
+Parameters:
+  AuthDomainName:
+    Type: String
+    Description: The sign-in domain, e.g. auth.hourss.app
+  HostedZoneId:
+    Type: String
+    Description: Route 53 hosted zone of the parent domain (DNS validation records go there).
+
+Resources:
+  AuthCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref AuthDomainName
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Ref AuthDomainName
+          HostedZoneId: !Ref HostedZoneId
+
+Outputs:
+  CertificateArn:
+    Description: Put this in the MULTI_AUTH_CERT_ARN GitHub secret.
+    Value: !Ref AuthCertificate

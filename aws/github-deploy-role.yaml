@@ -192,6 +192,11 @@ Resources:
                 Effect: Allow
                 Action: [scheduler:CreateSchedule, scheduler:UpdateSchedule, scheduler:DeleteSchedule, scheduler:GetSchedule, scheduler:TagResource, scheduler:UntagResource, scheduler:ListTagsForResource]
                 Resource: !Sub arn:${AWS::Partition}:scheduler:*:${AWS::AccountId}:schedule/*/${AppStackName}-*
+              # A Cognito custom domain (auth.<domain>) runs on a CloudFront distribution Cognito manages.
+              - Sid: CognitoCustomDomain
+                Effect: Allow
+                Action: [cloudfront:UpdateDistribution, cloudfront:GetDistribution]
+                Resource: '*'
               # The stack's own resource group.
               - Sid: ResourceGroup
                 Effect: Allow

@@ -9,7 +9,8 @@
 #   optional: ALLOWED_EMAILS, ADMIN_EMAILS, GA_MEASUREMENT_ID, GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET, OPENAI_ADMIN_KEY, OPENAI_MODEL,
 #             NATIVE_LANGUAGES, MULTI_STACK_NAME (default readr-multi),
 #             MULTI_DOMAIN_NAME + MULTI_HOSTED_ZONE_ID (custom domain; own names, so they never collide with
-#             the single-user stack's DOMAIN_NAME / HOSTED_ZONE_ID)
+#             the single-user stack's DOMAIN_NAME / HOSTED_ZONE_ID),
+#             MULTI_AUTH_CERT_ARN (us-east-1 certificate from aws/auth-certificate.yaml: sign-in on auth.<domain>)
 name: Deploy to AWS
 
 on:
@@ -42,6 +43,7 @@ jobs:
       STACK: ${{ secrets.MULTI_STACK_NAME || 'readr-multi' }}
       DOMAIN_NAME: ${{ secrets.MULTI_DOMAIN_NAME }}
       HOSTED_ZONE_ID: ${{ secrets.MULTI_HOSTED_ZONE_ID }}
+      AUTH_CERT_ARN: ${{ secrets.MULTI_AUTH_CERT_ARN }}
     steps:
       - name: Check secrets
         run: |
@@ -89,6 +91,7 @@ jobs:
           if [ -n "$OPENAI_ADMIN_KEY" ]; then params+=("OpenAIAdminKey=$OPENAI_ADMIN_KEY"); fi
           if [ -n "$OPENAI_MODEL" ]; then params+=("OpenAIModel=$OPENAI_MODEL"); fi
           if [ -n "$DOMAIN_NAME" ]; then params+=("DomainName=$DOMAIN_NAME" "HostedZoneId=$HOSTED_ZONE_ID"); fi
+          if [ -n "$DOMAIN_NAME" ] && [ -n "$AUTH_CERT_ARN" ]; then params+=("AuthCertificateArn=$AUTH_CERT_ARN"); fi
           sam deploy \
             --template-file template.yaml \
             --stack-name "$STACK" \

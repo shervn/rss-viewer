@@ -49,6 +49,12 @@ Parameters:
     Type: String
     Default: ''
     Description: Optional Google Analytics 4 measurement id (G-XXXX). Loaded only after visitors agree.
+  AuthCertificateArn:
+    Type: String
+    Default: ''
+    Description: >-
+      Optional. us-east-1 ACM certificate for auth.<DomainName> (aws/auth-certificate.yaml). With it, sign-in
+      (and Google's consent screen) shows auth.<DomainName> instead of the amazoncognito.com address.
   DomainName:
     Type: String
     Default: ''
@@ -62,6 +68,9 @@ Conditions:
   HasDomain: !And
     - !Not [!Equals [!Ref DomainName, '']]
     - !Not [!Equals [!Ref HostedZoneId, '']]
+  HasAuthDomain: !And
+    - !Condition HasDomain
+    - !Not [!Equals [!Ref AuthCertificateArn, '']]
   HasGoogle: !And
     - !Not [!Equals [!Ref GoogleClientId, '']]
     - !Not [!Equals [!Ref GoogleClientSecret, '']]
@@ -148,6 +157,29 @@ Resources:
       UserPoolId: !Ref UserPool
       Domain: !Sub ${AWS::StackName}-${AWS::AccountId}
 
+  # The same hosted sign-in on your own domain, e.g. https://auth.hourss.app (served by Cognito via CloudFront).
+  # Needs the parent domain to resolve (the app's A record) before it can be created.
+  AuthCustomDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Condition: HasAuthDomain
+    DependsOn: DnsRecord
+    Properties:
+      UserPoolId: !Ref UserPool
+      Domain: !Sub auth.${DomainName}
+      CustomDomainConfig:
+        CertificateArn: !Ref AuthCertificateArn
+
+  AuthDnsRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasAuthDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub auth.${DomainName}
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt AuthCustomDomain.CloudFrontDistribution
+        HostedZoneId: Z2FDTNDATAQYW2 # CloudFront's fixed hosted zone id
+
   GoogleProvider:
     Type: AWS::Cognito::UserPoolIdentityProvider
     Condition: HasGoogle
@@ -211,7 +243,10 @@ Resources:
           REACTIONS_TABLE: !Ref ReactionsTable
           COGNITO_USER_POOL_ID: !Ref UserPool
           COGNITO_CLIENT_ID: !Ref UserPoolClient
-          COGNITO_DOMAIN: !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com
+          COGNITO_DOMAIN: !If
+            - HasAuthDomain
+            - !Sub https://auth.${DomainName}
+            - !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com
           GOOGLE_LOGIN: !If [HasGoogle, 'true', 'false']
           APP_URL: !If [HasDomain, !Sub 'https://${DomainName}', '']
           SESSION_SECRET: !Ref SessionSecret
@@ -369,13 +404,19 @@ Outputs:
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/
   GoogleRedirectUri:
     Description: Add this as an "Authorized redirect URI" of your Google OAuth client.
-    Value: !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com/oauth2/idpresponse
+    Value: !If
+      - HasAuthDomain
+      - !Sub https://auth.${DomainName}/oauth2/idpresponse
+      - !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com/oauth2/idpresponse
   UserPoolId:
     Value: !Ref UserPool
   UserPoolClientId:
     Value: !Ref UserPoolClient
   CognitoDomain:
-    Value: !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com
+    Value: !If
+      - HasAuthDomain
+      - !Sub https://auth.${DomainName}
+      - !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com
   TableName:
     Value: !Ref ReaderTable
   ReactionsTableName:
