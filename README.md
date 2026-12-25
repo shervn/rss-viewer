@@ -24,7 +24,7 @@ Anyone can sign up (email + password, or Google). Each account has its own sourc
 - **Links say where they came from.** Every link out to a source carries `utm_source=hourss.app&utm_medium=rss&utm_campaign=hourss`.
 - **Suggested sources.** About 60 hand-picked feeds in five topics (world news, Iran, tech & startups, AI & research, Germany & Munich), one tap each. Edit `public/suggested.json` to change them.
 - **Admin view.** Admins (`ADMIN_EMAILS`) see every account: sources, last visit and the OpenAI cost its visits caused.
-- **A logo:** a clock dial whose hands are the RSS mark (`public/icon.svg`).
+- **The shervn.com asterisk** as the logo and app icon (`public/icon.svg`).
 - **Swipe between sections.** On a phone you swipe left and right; on desktop you use ← / → or click a tab. The active tab is a pastel chip that slides along.
 - **Only what's recent.** Articles from the last 24 hours. Older articles are dropped, not archived.
 - **Your language, per source.** When you add a source you choose what to read it in: as published, or English, Deutsch, فارسی, Français and a dozen more (Automatic picks your language when the feed is in another one). Headlines are translated once per article and language, shared by everyone; article bodies when you open them. Every translated article has an **Original** button.

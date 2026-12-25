@@ -163,7 +163,7 @@ const WORDMARK = '<span class="wordmark">Hou<span class="rss">RSS</span></span>'
 const WHY = [
   ['It ends', 'Only the last 24 hours, nothing older. No infinite scroll: read what is there, and you are done for the day.'],
   ['Your topics, not a feed algorithm', 'You name a few sections, like <i>Iran</i>, <i>AI research</i> or <i>Munich</i>. Every article lands in the one it fits best, whichever outlet wrote it.'],
-  ['Every language', 'Follow sources in Persian, German or anything else, and read their headlines and articles in English.'],
+  ['Every language', 'Follow sources in Persian, German or anything else, and read each one in the language you choose, with the original one tap away.'],
   ['The open web', 'Plain RSS: any site with a feed, your own list, OPML in and out. No ads, no tracking, no engagement tricks.'],
 ];
 const HOW = [
@@ -182,7 +182,7 @@ function landingHtml() {
       <div class="l-pitch">
         <h1>The last 24 hours.<br>Then you're done.</h1>
         <p>An RSS reader that refreshes every hour, sorts every article into your own sections, translates what you can't read, and ends.</p>
-        <ul class="l-points"><li>Your sources, your topics</li><li>Any language, in English</li><li>No algorithm, no ads</li></ul>
+        <ul class="l-points"><li>Your sources, your topics</li><li>Any source, in your language</li><li>No algorithm, no ads</li></ul>
       </div>
       <form class="l-card" id="authCard" novalidate></form>
     </section>

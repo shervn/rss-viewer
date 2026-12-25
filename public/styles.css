@@ -75,8 +75,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 }
 .brand-row { display: flex; align-items: center; gap: 16px; padding: 0 10px 6px 18px; max-width: 780px; margin: 0 auto; }
 .brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
-.asterisk { width: 26px; height: 26px; flex: none; fill: var(--text); stroke: none; }
-.asterisk.logo { width: 30px; height: 30px; border-radius: 8px; }
+.asterisk { width: 26px; height: 26px; flex: none; fill: var(--text); stroke: none; animation: rotation 20s linear infinite; }
 @keyframes rotation { to { transform: rotate(360deg); } }
 .titles { min-width: 0; }
 h1 {
@@ -416,12 +415,12 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 
 /* ------------------------------ landing (signed out) ------------------------------ */
 .wordmark { font-family: var(--font-head); font-weight: 900; letter-spacing: -.01em; }
-.wordmark .rss { background: #EE5A24; color: #fff; border-radius: 5px; padding: 0 .12em; margin-left: .02em; }
+.wordmark .rss { background: var(--color-bg-song); color: var(--color-text-dark); border-radius: 4px; padding: 0 .06em; margin-left: 0; }
 body.signed-out .topbar, body.signed-out .pager { visibility: hidden; }
 .landing { position: fixed; inset: 0; z-index: 100; overflow-y: auto; overscroll-behavior: none; background: var(--bg); color: var(--text); font-family: var(--font-ui); -webkit-overflow-scrolling: touch; }
 .l-top { display: flex; align-items: center; justify-content: space-between; max-width: 1040px; margin: 0 auto; padding: calc(var(--top) + 18px) 20px 0; }
 .l-brand { display: flex; align-items: center; gap: 10px; font-size: 22px; }
-.l-brand .asterisk { width: 32px; height: 32px; }
+.l-brand .asterisk { width: 26px; height: 26px; }
 .l-link { font-size: 14px; color: var(--muted); text-decoration: none; }
 .l-link:hover { color: var(--text); }
 .l-hero { max-width: 1040px; margin: 0 auto; padding: 56px 20px 40px; display: grid; grid-template-columns: 1.15fr .85fr; gap: 48px; align-items: center; }

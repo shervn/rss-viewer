@@ -1,6 +1,6 @@
 # Deploying HouRSS to AWS
 
-GitHub Actions (`.github/workflows/deploy.yml`) deploys HouRSS to **its own CloudFormation stack**, `readr-multi` by default, defined in `template.yaml`. It never touches a single-user `rss-reader` stack: it uses its own secret names (`MULTI_AWS_ROLE_ARN`, `MULTI_STACK_NAME`, `MULTI_DOMAIN_NAME`, `MULTI_HOSTED_ZONE_ID`). Every push to the `multi-user` branch deploys; you can also run it by hand under **Actions → Deploy to AWS → Run workflow**.
+GitHub Actions (`.github/workflows/deploy.yml`) deploys HouRSS to **its own CloudFormation stack**, `readr-multi` by default, defined in `template.yaml`. Its secrets carry a `MULTI_` prefix (`MULTI_AWS_ROLE_ARN`, `MULTI_STACK_NAME`, `MULTI_DOMAIN_NAME`, `MULTI_HOSTED_ZONE_ID`). Every push to `main` deploys; you can also run it by hand under **Actions → Deploy to AWS → Run workflow**.
 
 All of the stack's resources are collected in one **AWS Resource Group** with the stack's name (console → Resource Groups), and tagged `app=readr`.
 
@@ -36,7 +36,7 @@ Then create the role with any admin credentials, for example in **AWS CloudShell
 aws cloudformation deploy --template-file github-deploy-role.yaml \
   --stack-name readr-multi-github-oidc --capabilities CAPABILITY_NAMED_IAM --region eu-central-1 \
   --parameter-overrides \
-    GitHubRepo=<owner>/<repo> AppStackName=readr-multi Branch=multi-user \
+    GitHubRepo=<owner>/<repo> AppStackName=readr-multi \
     ImmutableRepoSubject=<owner@id/repo@id, or leave out> \
     HostedZoneId=<zone id, only for a custom domain>
 
@@ -44,7 +44,7 @@ aws cloudformation describe-stacks --stack-name readr-multi-github-oidc --region
   --query "Stacks[0].Outputs[?OutputKey=='RoleArn'].OutputValue" --output text
 ```
 
-The printed **role ARN** goes into the `MULTI_AWS_ROLE_ARN` secret. (`Branch=multi-user` lets that branch deploy; when the branch is merged, redeploy the role with `Branch=main` and change the workflow trigger.)
+The printed **role ARN** goes into the `MULTI_AWS_ROLE_ARN` secret.
 
 Other options:
 - If your account already has GitHub's OIDC provider (it does if you deployed the single-user Readr), add `CreateOidcProvider=false`.
@@ -75,7 +75,7 @@ Values must not contain spaces or quotes. The workflow checks this before it dep
 
 ## 3. Deploy
 
-1. Push to `multi-user`, or run the workflow by hand.
+1. Push to `main`, or run the workflow by hand.
 2. The run's summary shows **🚀 Deployed:** with your URL. That's `https://<your domain>/` with a custom domain, otherwise `https://<id>.execute-api.<region>.amazonaws.com/`.
    - With a domain, the first deploy takes a few extra minutes while the certificate is verified.
    - If DNS servers cached the name before it existed, it can take up to about 15 minutes to resolve everywhere.
@@ -102,7 +102,7 @@ A Google sign-in and an email sign-up with the same address are two separate acc
 
 ## Notes
 
-- **Updating:** push to `multi-user`. The DynamoDB tables and their data are kept. The template marks both tables `Retain`, so they survive even if you delete the stack.
+- **Updating:** push to `main`. The DynamoDB tables and their data are kept. The template marks both tables `Retain`, so they survive even if you delete the stack.
 - **Updating the deploy role:** if `aws/github-deploy-role.yaml` changed (for example, it now allows the log group), run the same `aws cloudformation deploy` command from step 1 again before pushing.
 - **Logging out:** **Sources → Log out**. Changing `SESSION_SECRET` and redeploying logs out everyone.
 - **Data kept if you delete the stack:** both tables and the user pool are `Retain`.

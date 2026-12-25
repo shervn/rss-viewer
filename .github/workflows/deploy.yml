@@ -1,11 +1,11 @@
-# Deploys HouRSS to its own stack (default "readr-multi") on every push to the multi-user
-# branch, or manually (Actions → Deploy to AWS → Run workflow). It never touches the single-user stack:
-# it uses its own secret names (MULTI_*) for the role and the stack.
+# Deploys HouRSS to its stack (default "readr-multi") on every push to main, or manually
+# (Actions → Deploy to AWS → Run workflow). Its secrets carry a MULTI_ prefix (role, stack, domain) from the
+# time it ran next to the old single-user app.
 #
 # Repository secrets (Settings → Secrets and variables → Actions):
 #   required: SESSION_SECRET (32+ random characters), OPENAI_API_KEY, MULTI_AWS_ROLE_ARN, AWS_REGION
 #   (MULTI_AWS_ROLE_ARN is the role from aws/github-deploy-role.yaml, deployed with AppStackName=readr-multi
-#    and Branch=multi-user. GitHub signs in with short-lived OIDC credentials: no AWS access keys are stored.)
+#    and Branch=main. GitHub signs in with short-lived OIDC credentials: no AWS access keys are stored.)
 #   optional: ALLOWED_EMAILS, ADMIN_EMAILS, GA_MEASUREMENT_ID, GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET, OPENAI_ADMIN_KEY, OPENAI_MODEL,
 #             NATIVE_LANGUAGES, MULTI_STACK_NAME (default readr-multi),
 #             MULTI_DOMAIN_NAME + MULTI_HOSTED_ZONE_ID (custom domain; own names, so they never collide with
@@ -15,7 +15,7 @@ name: Deploy to AWS
 
 on:
   push:
-    branches: [multi-user]
+    branches: [main]
   workflow_dispatch:
 
 concurrency: deploy-aws-multi # never run two deploys of the stack at once

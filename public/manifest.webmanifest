@@ -3,7 +3,7 @@
   "short_name": "HouRSS",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#EE5A24",
+  "background_color": "#121212",
   "theme_color": "#121212",
   "icons": [
     {
