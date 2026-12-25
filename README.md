@@ -23,7 +23,7 @@ Anyone can sign up (email + password, or Google). Each account has its own sourc
 - **Read state at a glance.** A labelled pill (Read: dimmed / hidden / shown) instead of a bare eye icon.
 - **Links say where they came from.** Every link out to a source carries `utm_source=hourss.app&utm_medium=rss&utm_campaign=hourss`.
 - **Suggested sources.** About 60 hand-picked feeds in five topics (world news, Iran, tech & startups, AI & research, Germany & Munich), one tap each. Edit `public/suggested.json` to change them.
-- **Admin view.** Admins (`ADMIN_EMAILS`) see every account: sources, last visit and the OpenAI cost its visits caused.
+- **Admin panel.** Admins (`ADMIN_EMAILS`) get a shield icon in the header that opens their own panel: accounts, weekly actives, every account's sources, last visit and the OpenAI cost its visits caused.
 - **The shervn.com asterisk** as the logo and app icon (`public/icon.svg`).
 - **Swipe between sections.** On a phone you swipe left and right; on desktop you use ← / → or click a tab. The active tab is a pastel chip that slides along.
 - **Only what's recent.** Articles from the last 24 hours. Older articles are dropped, not archived.

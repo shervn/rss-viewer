@@ -899,12 +899,39 @@ const configOf = (c) => ({ sections: c.sections, feeds: c.feeds });
 function openSheet() {
   draft = structuredClone(configOf(state.config));
   renderSheet();
-  loadUsage();
-  loadUsers();
   loadSuggestions();
   sheet.classList.add('open'); scrim.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
   history.pushState({ overlay: 'sheet' }, '');
 }
+// Admins get their own sheet (shield icon in the header): users and costs stay out of everyone's Sources sheet.
+const adminSheet = $('#adminSheet');
+function renderAdmin() {
+  const u = adminUsers?.users || [];
+  const week = Date.now() - 7 * 86400e3;
+  const active = u.filter((x) => x.lastSeen && Date.parse(x.lastSeen) > week).length;
+  const cost = u.reduce((n, x) => n + (x.cost || 0), 0);
+  $('#adminBody').innerHTML = `
+    ${adminUsers?.users ? `<div class="admin-stats">
+      <div><b>${u.length}</b><span>accounts</span></div>
+      <div><b>${active}</b><span>active this week</span></div>
+      <div><b>${usd(cost)}</b><span>OpenAI, 30 days</span></div>
+    </div>` : ''}
+    ${usageHtml()}
+    ${usersHtml()}`;
+}
+function openAdmin() {
+  renderAdmin();
+  adminSheet.classList.add('open'); scrim.classList.add('open'); adminSheet.setAttribute('aria-hidden', 'false');
+  history.pushState({ overlay: 'admin' }, '');
+  Promise.all([loadUsage(), loadUsers()]).then(renderAdmin);
+}
+function closeAdmin() {
+  adminSheet.classList.remove('open'); scrim.classList.remove('open'); adminSheet.setAttribute('aria-hidden', 'true');
+}
+const syncAdminBtn = () => { $('#adminBtn').hidden = !state.config?.user?.admin; };
+$('#adminBtn').onclick = openAdmin;
+$('#adminDone').onclick = () => history.back();
+
 function closeSheet() {
   sheet.classList.remove('open'); scrim.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true');
   if (draft) commitDraft();
@@ -951,7 +978,7 @@ function usersHtml() {
 async function loadUsers() {
   if (!state.config.user?.admin || !state.config.accounts) return;
   try { adminUsers = await api('/api/admin/users'); } catch (e) { adminUsers = { error: e.message }; }
-  const el = $('#sheetBody .admin-users');
+  const el = $('#adminBody .admin-users');
   if (el) el.outerHTML = usersHtml();
 }
 // Ready-made sections, one tap each: a good description is what makes the sorting work.
@@ -1013,7 +1040,7 @@ function langSelect(value, attrs, label, withAuto = false) {
 async function loadUsage() {
   if (!state.config.translation?.enabled || !state.config.user?.admin) return;
   try { usage = await api('/api/usage'); } catch (e) { usage = { error: e.message }; }
-  const el = $('#sheetBody .usage');
+  const el = $('#adminBody .usage');
   if (el) el.outerHTML = usageHtml();
 }
 
@@ -1066,8 +1093,6 @@ function renderSheet() {
           <button class="mini" data-act="delfeed" aria-label="Remove">${ICON.trash}</button>
         </div>`).join('')}
     </div>
-    ${usageHtml()}
-    ${usersHtml()}
     <details class="group howto">
       <summary>How HouRSS works</summary>
       <ol>
@@ -1222,6 +1247,7 @@ $('#refreshBtn').onclick = () => loadAll(true); // spins while loading
 // Back button / gesture closes overlays.
 addEventListener('popstate', () => {
   if (reader.classList.contains('open')) closeReader();
+  else if (adminSheet.classList.contains('open')) closeAdmin();
   else if (sheet.classList.contains('open')) closeSheet();
 });
 
@@ -1243,7 +1269,7 @@ narrow.addEventListener('change', () => { showDate(); measureHeader(); });
   snapshotSeen();
   const cachedConfig = cache.get('config'), cachedArticles = cache.get('articles');
   if (cachedConfig) {
-    state.config = cachedConfig;
+    state.config = cachedConfig; syncAdminBtn();
     if (cachedArticles?.items) Object.assign(state, { items: cachedArticles.items, errors: cachedArticles.errors || [], pending: 0 });
     buildShell();
   }
@@ -1254,6 +1280,7 @@ narrow.addEventListener('change', () => { showDate(); measureHeader(); });
     const prevShell = state.config && JSON.stringify([views(), state.config.feeds.length > 0]);
     state.config = await configReq;
     checkUser(state.config);
+    syncAdminBtn();
     cache.set('config', state.config);
     const [synced] = await Promise.all([pullState(), loadReactions()]); // other devices' seen/read + reactions
     synced.forEach((id) => shownSeen.add(id)); // only those: what you're seeing right now doesn't dim yet
