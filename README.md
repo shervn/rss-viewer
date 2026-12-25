@@ -19,12 +19,15 @@ Anyone can sign up (email + password, or Google). Each account has its own sourc
 - **Sections by embedding.** Every article is embedded once (`text-embedding-3-small`, 256 dimensions), for everybody. Each section is embedded too: its description plus a dozen example headlines the AI writes for it when you create or edit it. An article goes to your nearest section. So sorting costs no AI call per user, and new users or edited sections never re-process anything. There's no "Other": an article that fits none well goes to the closest section.
 - **Accounts.** Sign up with email (confirmed by a code) or Google, reset a forgotten password, and limit who may join with `ALLOWED_EMAILS`.
 - **A front page that explains itself.** Signed out, you get a landing page: what HouRSS is, why, how it works, and the sign-in card.
+- **Sections you can understand.** The Sources sheet explains what sections are and offers ten ready-made ones with good descriptions (World politics, Tech & startups, AI & research, …), one tap each.
+- **Read state at a glance.** A labelled pill (Read: dimmed / hidden / shown) instead of a bare eye icon.
+- **Links say where they came from.** Every link out to a source carries `utm_source=hourss.app&utm_medium=rss&utm_campaign=hourss`.
 - **Suggested sources.** About 60 hand-picked feeds in five topics (world news, Iran, tech & startups, AI & research, Germany & Munich), one tap each. Edit `public/suggested.json` to change them.
 - **Admin view.** Admins (`ADMIN_EMAILS`) see every account: sources, last visit and the OpenAI cost its visits caused.
 - **A logo:** a clock dial whose hands are the RSS mark (`public/icon.svg`).
 - **Swipe between sections.** On a phone you swipe left and right; on desktop you use ← / → or click a tab. The active tab is a pastel chip that slides along.
 - **Only what's recent.** Articles from the last 24 hours. Older articles are dropped, not archived.
-- **Translation per source.** Any source can be shown in English. It uses OpenAI's cheapest model tier (by default the newest `gpt-*-nano`). Headlines are translated once per article (shared by everyone), and article bodies only when you open them. Summaries aren't translated: for translated sources, cards show just the English headline.
+- **Your language, per source.** When you add a source you choose what to read it in: as published, or English, Deutsch, فارسی, Français and a dozen more (Automatic picks your language when the feed is in another one). Headlines are translated once per article and language, shared by everyone; article bodies when you open them. Every translated article has an **Original** button.
 - **Cost you can see.** Admins see the OpenAI cost of the last 30 days, in total and per user. With `OPENAI_ADMIN_KEY` the total is the real billed amount; otherwise it's an estimate from counted tokens.
 - **Seen and read tracking.** Articles you've scrolled past or opened can be dimmed or hidden, and this syncs across your devices.
 - **👍 / 👎 reactions.** Per user and post, kept permanently in their own table; tap again to undo. One full copy of each post (body and embedding included) is kept with them, for recommendations later.

@@ -471,3 +471,16 @@ body.signed-out .topbar, body.signed-out .pager { visibility: hidden; }
 .consent a { color: var(--muted); }
 .consent .btn { padding: 8px 14px; font-size: 14px; }
 .consent .c-actions { display: flex; gap: 8px; margin-left: auto; }
+
+/* ------------------------------ read-state pill, sections help, languages ------------------------------ */
+.seen-pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px 0 9px; border-radius: 999px; border: 1px solid var(--line); font-family: var(--font-ui); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.seen-pill svg { width: 16px; height: 16px; }
+.seen-pill.on { color: var(--text); background: var(--surface-2); }
+@media (max-width: 380px) { .seen-pill span { display: none; } .seen-pill { padding: 0 8px; } }
+.sec-explain { line-height: 1.6; }
+.presets { border-bottom: 1px solid var(--line); }
+.presets-label { font-size: 12.5px; color: var(--muted); align-self: center; margin-right: 2px; }
+.lang-select { font: inherit; font-size: 12.5px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--chip-radius); padding: 5px 6px; max-width: 130px; flex: none; }
+.read-in { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-family: var(--font-ui); font-size: 14px; color: var(--muted); }
+.read-in .lang-select { max-width: 60%; font-size: 14px; padding: 8px; }
+.linkish { font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; padding: 0; }

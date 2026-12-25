@@ -277,7 +277,7 @@ function checkUser(config) {
 // Translation goes out in small batches (a few in parallel) so every request finishes well inside
 // API Gateway's 30 s limit; onBatch lets callers show results as soon as each batch lands.
 const TR_BATCH = 40, TR_PARALLEL = 3;
-async function translate(texts, html = false, onBatch) {
+async function translate(texts, html = false, to = 'en', onBatch) {
   const out = new Array(texts.length);
   const batches = [];
   for (let i = 0; i < texts.length; i += TR_BATCH) batches.push(i);
@@ -287,7 +287,7 @@ async function translate(texts, html = false, onBatch) {
       const start = batches.shift();
       const part = texts.slice(start, start + TR_BATCH);
       try {
-        const { texts: res } = await api('/api/translate', { method: 'POST', body: JSON.stringify({ texts: part, html }) });
+        const { texts: res } = await api('/api/translate', { method: 'POST', body: JSON.stringify({ texts: part, html, to }) });
         res.forEach((t, j) => (out[start + j] = t));
         onBatch?.(part, res);
       } catch (e) { failure = e; }
@@ -298,6 +298,17 @@ async function translate(texts, html = false, onBatch) {
 }
 
 /* ----------------------------- utilities ----------------------------- */
+// Every link out to a source says it came from HouRSS (standard UTM tags; existing ones are kept).
+function outLink(url) {
+  try {
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol) || u.searchParams.has('utm_source')) return url;
+    u.searchParams.set('utm_source', 'hourss.app');
+    u.searchParams.set('utm_medium', 'rss');
+    u.searchParams.set('utm_campaign', 'hourss');
+    return u.href;
+  } catch { return url; }
+}
 function toast(msg) {
   const t = $('#toast');
   t.textContent = msg; t.classList.add('show');
@@ -353,7 +364,7 @@ function sanitize(html, base, skipImg) {
       const el = document.createElement(tag);
       if (tag === 'a') {
         const href = abs(n.getAttribute('href') || '');
-        if (/^(https?|mailto):/.test(href)) { el.href = href; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
+        if (/^(https?|mailto):/.test(href)) { el.href = href.startsWith('mailto:') ? href : outLink(href); el.target = '_blank'; el.rel = 'noopener noreferrer'; }
       }
       walk(n, el);
       dest.appendChild(el);
@@ -389,7 +400,7 @@ function buildShell() {
   });
   if (!state.config.feeds.length) {
     tabEls.forEach((t) => t.remove()); tabEls = []; pages = [];
-    pager.innerHTML = `<section class="page"><div class="empty"><div class="big">📭</div><b>Welcome to HouRSS.</b><br>Add a few sources and describe the sections you want.<br>Not sure where to start? Pick from the suggestions.<br><button class="btn" id="startBtn">Choose sources</button></div></section>`;
+    pager.innerHTML = `<section class="page"><div class="empty"><div class="big">📭</div><b>Welcome to HouRSS.</b><br>Two steps: <b>1.</b> add a few sources (or pick suggestions), <b>2.</b> choose sections, the pages you'll swipe between, like <i>Tech</i> or <i>World politics</i>.<br>HouRSS then files every article into the right one, every hour.<br><button class="btn" id="startBtn">Choose sources</button></div></section>`;
     $('#startBtn').onclick = () => { openSheet(); setTimeout(() => $('#suggested')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350); };
   }
   state.index = Math.min(state.index, Math.max(0, cats.length - 1));
@@ -570,16 +581,24 @@ function schedulePoll() {
 // quiet = an update while reading (a poll): no entrance animation, and the scroll position stays on the same card.
 const renderAll = (quiet = false) => pages.forEach((p) => renderPage(p.dataset.cat, quiet));
 
-const wantsTr = (item) => !!feedById(item.feedId)?.translate && state.config.translation?.enabled;
+// Each source is read in the language its reader chose (feed.to; '' = as published). Older configs: translate = English.
+const feedTo = (f) => (f ? f.to ?? (f.translate ? 'en' : '') : '');
+const targetOf = (item) => (state.config.translation?.enabled ? feedTo(feedById(item.feedId)) : '');
+const wantsTr = (item) => !!targetOf(item);
+// A language's name in that language ("Deutsch", "فارسی"), for menus and the reader toggle.
+const langName = (code) => { try { return new Intl.DisplayNames([code], { type: 'language' }).of(code); } catch { return code; } };
+const langCodes = () => Object.keys(state.config.translation?.languages || { en: 1 });
+// The reader's preferred language: their first native language (NATIVE_LANGUAGES), used when a feed is in another one.
+const preferredLang = () => (state.config.translation?.native || ['en'])[0];
 // Translated sources show the English headline (done by the server) and no summary: summaries aren't translated.
-const enTitle = (item) => (wantsTr(item) && (item.tr || state.tr.get(item.title))) || '';
+const enTitle = (item) => (wantsTr(item) && (item.tr || state.tr.get(`${targetOf(item)}|${item.title}`))) || '';
 
 function cardHtml(item, i, hero) {
   const feed = feedById(item.feedId);
   const title = enTitle(item) || item.title;
   const summary = wantsTr(item) ? '' : item.summary;
   const translated = !!enTitle(item);
-  const badge = translated ? `<span class="badge">${GLOBE}EN</span>` : '';
+  const badge = translated ? `<span class="badge">${GLOBE}${esc(targetOf(item).toUpperCase())}</span>` : '';
   const meta = `<div class="meta">${favicon(feed, item)}<span class="src">${esc(feed?.title || '')}</span><span class="dot"></span><time>${ago(item.date)}</time>${badge}</div>`;
   const cls = `card${readSet.has(item.id) ? ' read' : ''}${shownSeen.has(item.id) ? ' seen' : ''}`;
   const img = item.image ? esc(item.image) : '';
@@ -656,7 +675,7 @@ function renderPage(catId, quiet = false) {
   const items = state.seenMode === 'hide' ? all.filter((it) => !shownSeen.has(it.id)) : all;
   if (!items.length) {
     inner.innerHTML = `${sorting}<div class="empty"><div class="big">✓</div>You're all caught up.<br>
-      <button class="btn" data-seen-mode="dim">Show ${all.length} seen article${all.length > 1 ? 's' : ''}</button></div>${foot}`;
+      <button class="btn" data-seen-mode="dim">Show ${all.length} read article${all.length > 1 ? "s" : ""}</button></div>${foot}`;
     return;
   }
   let html = sorting, last = '';
@@ -697,15 +716,15 @@ const seenObserver = new IntersectionObserver((entries) => {
 }, { threshold: [0, 0.6], rootMargin: '-110px 0px 0px 0px' });
 
 const SEEN_MODES = {
-  dim: { next: 'hide', label: 'Seen articles are dimmed', icon: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><path d="M12 9a3 3 0 0 0 0 6z" fill="currentColor"/><circle cx="12" cy="12" r="3"/></svg>' },
-  hide: { next: 'show', label: 'Seen articles are hidden', icon: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17.6 17.6 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>' },
-  show: { next: 'dim', label: 'Seen articles are shown normally', icon: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>' },
+  dim: { next: 'hide', short: 'Read: dimmed', label: 'Articles you opened or scrolled past are dimmed', icon: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><path d="M12 9a3 3 0 0 0 0 6z" fill="currentColor"/><circle cx="12" cy="12" r="3"/></svg>' },
+  hide: { next: 'show', short: 'Read: hidden', label: 'Articles you opened or scrolled past are hidden', icon: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17.6 17.6 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>' },
+  show: { next: 'dim', short: 'Read: shown', label: 'Articles you opened or scrolled past look like new ones', icon: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>' },
 };
 function syncSeenBtn() {
   const b = $('#seenBtn');
-  b.innerHTML = SEEN_MODES[state.seenMode].icon;
-  b.setAttribute('aria-label', SEEN_MODES[state.seenMode].label);
-  b.title = SEEN_MODES[state.seenMode].label;
+  b.innerHTML = `${SEEN_MODES[state.seenMode].icon}<span>${SEEN_MODES[state.seenMode].short}</span>`;
+  b.setAttribute('aria-label', `${SEEN_MODES[state.seenMode].label}. Tap to change.`);
+  b.title = `${SEEN_MODES[state.seenMode].label} (tap to change)`;
   b.classList.toggle('on', state.seenMode !== 'show');
 }
 function setSeenMode(mode, announce = true) {
@@ -736,16 +755,16 @@ const reader = $('#reader');
 let current = null;
 
 function openReader(item, card) {
-  current = { item, mode: wantsTr(item) ? 'en' : 'orig', translated: null, content: state.bodies.get(item.id) ?? null };
+  current = { item, mode: wantsTr(item) ? 'tr' : 'orig', translated: null, content: state.bodies.get(item.id) ?? null };
   readSet.add(item.id); saveRead(); queueSync('read', item.id);
   card?.classList.add('read');
-  $('#openBtn').href = item.link || '#';
+  $('#openBtn').href = item.link ? outLink(item.link) : '#';
   $('#readerScroll').scrollTop = 0;
   renderArticle();
   reader.classList.add('open'); reader.setAttribute('aria-hidden', 'false');
   history.pushState({ overlay: 'reader' }, '');
   if (current.content == null) loadBody(current);
-  else if (current.mode === 'en') translateArticle();
+  else if (current.mode === 'tr') translateArticle();
 }
 // Bodies aren't in the list response (it stays small); fetch one when its article is opened.
 async function loadBody(ctx) {
@@ -760,7 +779,7 @@ async function loadBody(ctx) {
   }
   if (current !== ctx) return;
   renderArticle();
-  if (ctx.mode === 'en') translateArticle();
+  if (ctx.mode === 'tr') translateArticle();
 }
 function closeReader() {
   reader.classList.remove('open'); reader.setAttribute('aria-hidden', 'true');
@@ -770,10 +789,12 @@ function closeReader() {
 function renderArticle() {
   const { item, mode } = current;
   const feed = feedById(item.feedId);
-  const en = mode === 'en';
+  const en = mode === 'tr';
+  const to = targetOf(item) || preferredLang();
   const canTr = state.config.translation?.enabled;
   const seg = $('#langSeg');
   seg.hidden = !canTr;
+  seg.querySelector('[data-mode="tr"]').textContent = langName(to);
   seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
 
   const title = en ? enTitle(item) || item.title : item.title;
@@ -788,10 +809,10 @@ function renderArticle() {
       ${reactHtml(item.id)}
     </div>
     ${current.content == null ? `<div class="a-note busy">${SPIN}Loading…</div>`
-      : en && !current.translated ? `<div class="a-note busy">${SPIN}Translating to English…</div>` : ''}
-    ${en && current.translated ? `<div class="a-note">${GLOBE}Machine-translated to English</div>` : ''}
+      : en && !current.translated ? `<div class="a-note busy">${SPIN}Translating to ${esc(langName(to))}…</div>` : ''}
+    ${en && current.translated ? `<div class="a-note">${GLOBE}Machine-translated to ${esc(langName(to))}. <button class="linkish" data-orig>Show original</button></div>` : ''}
     <div class="prose" dir="auto"></div>
-    ${item.link ? `<a class="read-original" href="${esc(item.link)}" target="_blank" rel="noopener">Read full article <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>` : ''}`;
+    ${item.link ? `<a class="read-original" href="${esc(outLink(item.link))}" target="_blank" rel="noopener">Read full article <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>` : ''}`;
   const body = en && current.translated ? current.translated : sanitize(current.content ?? item.summary, item.link, item.image);
   $('.prose', art).appendChild(body.cloneNode ? body.cloneNode(true) : body);
 }
@@ -801,6 +822,7 @@ async function translateArticle() {
   const ctx = current;
   if (!ctx || ctx.translated || ctx.busy || ctx.content == null) return;
   ctx.busy = true;
+  ctx.to = targetOf(ctx.item) || preferredLang();
   try {
     const wrap = document.createElement('div');
     wrap.appendChild(sanitize(ctx.content || ctx.item.summary, ctx.item.link, ctx.item.image));
@@ -808,15 +830,15 @@ async function translateArticle() {
     if (!blocks.length && wrap.textContent.trim()) blocks = [wrap];
     blocks = blocks.slice(0, 160);
     const [titleOut, ...bodyOut] = await Promise.all([
-      enTitle(ctx.item) ? Promise.resolve([enTitle(ctx.item)]) : translate([ctx.item.title]),
-      blocks.length ? translate(blocks.map((b) => b.innerHTML), true) : Promise.resolve([]),
+      enTitle(ctx.item) ? Promise.resolve([enTitle(ctx.item)]) : translate([ctx.item.title], false, ctx.to),
+      blocks.length ? translate(blocks.map((b) => b.innerHTML), true, ctx.to) : Promise.resolve([]),
     ]).then(([t, b]) => [t[0], ...b]);
-    state.tr.set(ctx.item.title, titleOut);
+    state.tr.set(`${ctx.to}|${ctx.item.title}`, titleOut);
     blocks.forEach((b, i) => { b.replaceChildren(sanitize(bodyOut[i] ?? b.innerHTML, ctx.item.link, ctx.item.image)); });
     const frag = document.createDocumentFragment();
     while (wrap.firstChild) frag.appendChild(wrap.firstChild);
     ctx.translated = frag;
-    if (current === ctx && ctx.mode === 'en') renderArticle();
+    if (current === ctx && ctx.mode === 'tr') renderArticle();
   } catch (e) {
     toast(`Translation failed: ${e.message}`);
     if (current === ctx) { ctx.mode = 'orig'; renderArticle(); }
@@ -828,6 +850,7 @@ async function translateArticle() {
 $('#article').addEventListener('click', (e) => {
   const rb = e.target.closest('.react button');
   if (rb && current) toggleReaction(current.item, rb.dataset.r);
+  if (e.target.closest('[data-orig]') && current) { current.mode = 'orig'; renderArticle(); }
 });
 
 $('#langSeg').addEventListener('click', (e) => {
@@ -835,16 +858,17 @@ $('#langSeg').addEventListener('click', (e) => {
   if (!b || !current || current.mode === b.dataset.mode) return;
   current.mode = b.dataset.mode;
   renderArticle();
-  if (current.mode === 'en') translateArticle();
+  if (current.mode === 'tr') translateArticle();
 });
 $('#readerClose').onclick = () => history.back();
 $('#shareBtn').onclick = async () => {
   if (!current) return;
   const { item } = current;
-  const title = current.mode === 'en' ? enTitle(item) || item.title : item.title;
+  const title = current.mode === 'tr' ? enTitle(item) || item.title : item.title;
+  const url = outLink(item.link);
   try {
-    if (navigator.share) await navigator.share({ title, url: item.link });
-    else { await navigator.clipboard.writeText(item.link); toast('Link copied'); }
+    if (navigator.share) await navigator.share({ title, url });
+    else { await navigator.clipboard.writeText(url); toast('Link copied'); }
   } catch {}
 };
 
@@ -930,6 +954,26 @@ async function loadUsers() {
   const el = $('#sheetBody .admin-users');
   if (el) el.outerHTML = usersHtml();
 }
+// Ready-made sections, one tap each: a good description is what makes the sorting work.
+const SECTION_PRESETS = [
+  ['World politics', 'elections, governments, wars and diplomacy around the world'],
+  ['Tech & startups', 'startups, venture capital, big tech companies, products and gadgets'],
+  ['AI & research', 'new AI models, research papers, labs and scientific breakthroughs in AI and robotics'],
+  ['Business & markets', 'companies, the economy, markets, deals and finance'],
+  ['Science & health', 'scientific discoveries, medicine, health and space'],
+  ['Climate & energy', 'climate change, environment, energy and the green transition'],
+  ['Culture', 'books, film, music, art, design and ideas'],
+  ['Sports', 'football and every other sport, results and transfers'],
+  ['Germany', 'German politics, economy and society'],
+  ['Iran', 'politics, society, economy and human rights in Iran'],
+];
+function presetChips(sections) {
+  const have = new Set(sections.map((x) => x.name.trim().toLowerCase()));
+  const left = SECTION_PRESETS.map((p, i) => [p, i]).filter(([[n]]) => !have.has(n.toLowerCase()));
+  if (!left.length) return '';
+  return `<div class="sugg-tabs presets"><span class="presets-label">Add a ready-made one:</span>${left.map(([[n], i]) => `<button data-act="preset" data-i="${i}">+ ${esc(n)}</button>`).join('')}</div>`;
+}
+
 // Suggested sources: a short, hand-picked catalogue by topic (public/suggested.json). One tap adds a source;
 // languages other than yours are marked for English, like any feed you add.
 let suggestions = null, suggTab = 0;
@@ -955,6 +999,16 @@ async function loadSuggestions() {
   if (draft) { const y = $('#sheetBody').scrollTop; renderSheet(); $('#sheetBody').scrollTop = y; }
 }
 const isNativeLang = (lang) => (state.config.translation?.native || ['en']).some((n) => lang === n || lang.startsWith(n + '-'));
+// Default for a new source: as published if it's in a language you read, otherwise your preferred language.
+const autoTo = (lang) => (state.config.translation?.enabled && lang && !isNativeLang(lang) ? preferredLang() : '');
+function langSelect(value, attrs, label, withAuto = false) {
+  const opts = [
+    ...(withAuto ? [['auto', 'Automatic']] : []),
+    ['', 'Original language'],
+    ...langCodes().map((c) => [c, langName(c)]),
+  ];
+  return `<select class="lang-select" ${attrs} aria-label="${esc(label)}">${opts.map(([v, n]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+}
 
 async function loadUsage() {
   if (!state.config.translation?.enabled || !state.config.user?.admin) return;
@@ -972,12 +1026,17 @@ function renderSheet() {
     ${trOn ? '' : `<div class="hint">AI is off: add <code>OPENAI_API_KEY=…</code> to .env and restart the server. Without it, everything shows in one list.</div>`}
     <div class="group" id="sections">
       <div class="group-head"><h3>Sections</h3><button class="mini" data-act="addsec" aria-label="Add section">${ICON.plus}</button></div>
-      <div class="note">Every article goes into the one section it fits best, by topic. A short description helps.</div>
+      <div class="note sec-explain">
+        <b>Sections are the pages you swipe between</b>, like a newspaper's Politics or Tech pages. You don't sort anything:
+        HouRSS reads every article from all your sources and files it into the one section it's most about.
+        ${sections.length ? 'Describe each in a few words; 3 to 6 sections work best.' : 'Without sections, everything is one list.'}
+      </div>
+      ${presetChips(sections)}
       ${sections.map((sec, si) => `
         <div class="sec-row" data-si="${si}">
           <div class="sec-fields">
-            <input class="sec-name" value="${esc(sec.name)}" data-act="secname" placeholder="Section name" aria-label="Section name" maxlength="60">
-            <input class="sec-desc" value="${esc(sec.description || '')}" data-act="secdesc" placeholder="What belongs here (optional)" aria-label="Description" maxlength="300">
+            <input class="sec-name" value="${esc(sec.name)}" data-act="secname" placeholder="Name, e.g. Tech" aria-label="Section name" maxlength="60">
+            <input class="sec-desc" value="${esc(sec.description || '')}" data-act="secdesc" placeholder="What belongs here, e.g. startups, AI, gadgets" aria-label="What belongs in this section" maxlength="300">
           </div>
           <button class="mini" data-act="secup" aria-label="Move up" ${si === 0 ? 'disabled style="opacity:.3"' : ''}>${ICON.up}</button>
           <button class="mini" data-act="secdown" aria-label="Move down" ${si === sections.length - 1 ? 'disabled style="opacity:.3"' : ''}>${ICON.down}</button>
@@ -986,14 +1045,15 @@ function renderSheet() {
     </div>
     <form class="form" id="addForm">
       <h3>Add a source</h3>
-      <input class="field" name="url" type="url" placeholder="https://example.com/feed.xml" required inputmode="url" autocomplete="off">
+      <input class="field" name="url" type="url" placeholder="Feed link, e.g. https://example.com/feed.xml" required inputmode="url" autocomplete="off">
+      ${trOn ? `<label class="read-in">Read it in ${langSelect('auto', 'name="to"', 'Language to read this source in', true)}</label>` : ''}
       <button class="btn" type="submit">Add source</button>
     </form>
     ${suggestionsHtml()}
     <div class="group">
       <div class="group-head"><h3>Sources${feeds.length ? ` · ${feeds.length}` : ''}</h3></div>
       ${bad.size ? `<div class="note bad-note">${bad.size} source${bad.size > 1 ? 's' : ''} couldn't be reached on the last refresh (red). Fix the link, or remove the source.</div>` : ''}
-      ${trOn ? `<div class="note">Toggle <b>EN</b> to show a source's headlines and articles in English (${esc(state.config.translation.model)}).</div>` : ''}
+      ${trOn ? `<div class="note"><b>Read in</b>: the language you see a source in. HouRSS translates its headlines and articles; in an article you can always switch back to the original.</div>` : ''}
       ${feeds.map((f, fi) => `
         <div class="row${bad.has(f.id) ? ' bad' : ''}" data-fi="${fi}">
           ${favicon(f)}
@@ -1002,7 +1062,7 @@ function renderSheet() {
             <input class="url" data-act="url" value="${esc(f.url)}" type="url" inputmode="url" spellcheck="false" autocomplete="off" aria-label="Feed link of ${esc(f.title)}">
             ${bad.has(f.id) ? `<div class="err">Couldn't reach: ${esc(bad.get(f.id))}</div>` : ''}
           </div>
-          ${trOn ? `<label class="tr-toggle"><span class="switch"><input type="checkbox" data-act="tr" ${f.translate ? 'checked' : ''}><span></span></span>EN</label>` : ''}
+          ${trOn ? langSelect(feedTo(f), 'data-act="to"', `Language for ${f.title}`) : ''}
           <button class="mini" data-act="delfeed" aria-label="Remove">${ICON.trash}</button>
         </div>`).join('')}
     </div>
@@ -1046,10 +1106,17 @@ $('#sheetBody').addEventListener('click', async (e) => {
   const act = btn.dataset.act;
   const secs = draft.sections;
   const si = Number(btn.closest('[data-si]')?.dataset.si);
+  if (act === 'preset') {
+    const [name, description] = SECTION_PRESETS[Number(btn.dataset.i)];
+    secs.push({ name, description });
+    toast(`Added section ${name}`);
+    const y = $('#sheetBody').scrollTop; renderSheet(); $('#sheetBody').scrollTop = y;
+    return;
+  }
   if (act === 'suggtab') { suggTab = Number(btn.dataset.i); }
   else if (act === 'suggadd') {
     const f = suggestions.groups[suggTab].feeds[Number(btn.dataset.j)];
-    if (!draft.feeds.some((x) => x.url === f.url)) draft.feeds.push({ title: f.title, url: f.url, translate: !!state.config.translation?.enabled && !isNativeLang(f.lang) });
+    if (!draft.feeds.some((x) => x.url === f.url)) draft.feeds.push({ title: f.title, url: f.url, to: autoTo(f.lang) });
     toast(`Added ${f.title}`);
   }
   if (act === 'suggtab' || act === 'suggadd') {
@@ -1096,7 +1163,7 @@ $('#sheetBody').addEventListener('change', async (e) => {
     }
     return;
   }
-  if (el.dataset.act === 'tr') draft.feeds[Number(el.closest('[data-fi]').dataset.fi)].translate = el.checked;
+  if (el.dataset.act === 'to') { const f = draft.feeds[Number(el.closest('[data-fi]').dataset.fi)]; f.to = el.value; delete f.translate; }
   if (el.dataset.act === 'url') {
     const feed = draft.feeds[Number(el.closest('[data-fi]').dataset.fi)];
     const url = el.value.trim();
@@ -1122,7 +1189,8 @@ $('#sheetBody').addEventListener('submit', async (e) => {
     if (draft.feeds.some((f) => f.url === url)) throw new Error('Already one of your sources');
     const info = await api(`/api/probe?url=${encodeURIComponent(url)}`);
     const lang = (info.language || '').toLowerCase();
-    draft.feeds.push({ title: info.title || hostOf(url), url, translate: !!lang && !(state.config.translation?.native || ['en']).some((n) => lang === n || lang.startsWith(n + '-')) });
+    const choice = form.to?.value || 'auto';
+    draft.feeds.push({ title: info.title || hostOf(url), url, to: choice === 'auto' ? autoTo(lang) : choice });
     renderSheet();
     toast(`Added ${info.title || url}`);
   } catch (err) {
