@@ -21,6 +21,7 @@ Anyone can sign up (email + password, or Google). Each account has its own sourc
 - **A front page that explains itself.** Signed out, you get a landing page: what HouRSS is, why, how it works, and the sign-in card.
 - **Suggested sources.** About 60 hand-picked feeds in five topics (world news, Iran, tech & startups, AI & research, Germany & Munich), one tap each. Edit `public/suggested.json` to change them.
 - **Admin view.** Admins (`ADMIN_EMAILS`) see every account: sources, last visit and the OpenAI cost its visits caused.
+- **A logo:** a clock dial whose hands are the RSS mark (`public/icon.svg`).
 - **Swipe between sections.** On a phone you swipe left and right; on desktop you use ← / → or click a tab. The active tab is a pastel chip that slides along.
 - **Only what's recent.** Articles from the last 24 hours. Older articles are dropped, not archived.
 - **Translation per source.** Any source can be shown in English. It uses OpenAI's cheapest model tier (by default the newest `gpt-*-nano`). Headlines are translated once per article (shared by everyone), and article bodies only when you open them. Summaries aren't translated: for translated sources, cards show just the English headline.
@@ -32,7 +33,7 @@ Anyone can sign up (email + password, or Google). Each account has its own sourc
   - a reader view with cleaned-up article HTML,
   - right-to-left text support (e.g. Persian),
   - light and dark themes,
-  - pull to refresh,
+  - no bounce or pull-to-refresh: only the article list scrolls (the hourly refresh keeps it current; the refresh button forces it),
   - installable as an app (PWA) with an offline app shell.
 - **Analytics only with consent.** With `GA_MEASUREMENT_ID` set, Google Analytics loads only after a visitor agrees in the banner. See `public/privacy.html`.
 - **Private by default.** Everything needs an account. Sessions are signed cookies; Cognito tokens and your OpenAI key never reach the browser. Feed links can only point to public addresses. Only admins see the OpenAI cost.

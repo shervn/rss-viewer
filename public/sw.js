@@ -1,6 +1,6 @@
 // Network-first app shell cache so the reader opens offline but always updates when online.
-const CACHE = 'hourss-v1';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/icon.svg', '/manifest.webmanifest', '/fonts/Onest.ttf', '/suggested.json'];
+const CACHE = 'hourss-v2';
+const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/icon.svg', '/manifest.webmanifest', '/fonts/Onest.ttf', '/suggested.json', '/icon-192.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
   self.skipWaiting();

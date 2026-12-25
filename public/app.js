@@ -382,8 +382,7 @@ function buildShell() {
   pages = cats.map((c) => {
     const p = document.createElement('section');
     p.className = 'page'; p.dataset.cat = c.id;
-    p.innerHTML = `<div class="ptr">${SPIN}</div><div class="page-inner"></div>`;
-    attachPullToRefresh(p);
+    p.innerHTML = `<div class="page-inner"></div>`;
     pager.appendChild(p);
     renderPage(c.id);
     return p;
@@ -528,46 +527,6 @@ addEventListener('keydown', (e) => {
   goTo(state.index + (e.key === 'ArrowRight' ? 1 : -1));
 });
 
-/* --------------------------- pull to refresh --------------------------- */
-function attachPullToRefresh(page) {
-  const ptr = $('.ptr', page);
-  let y0 = 0, x0 = 0, dy = 0, active = false, decided = false;
-  page.addEventListener('touchstart', (e) => {
-    if (page.scrollTop > 0) return;
-    active = true; decided = false; dy = 0;
-    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
-  }, { passive: true });
-  page.addEventListener('touchmove', (e) => {
-    if (!active) return;
-    const ddy = e.touches[0].clientY - y0, ddx = e.touches[0].clientX - x0;
-    if (!decided) {
-      if (Math.abs(ddx) < 8 && Math.abs(ddy) < 8) return;
-      decided = true;
-      if (Math.abs(ddx) > Math.abs(ddy) || ddy < 0) { active = false; return; }
-    }
-    dy = Math.max(0, ddy) * 0.5;
-    const d = Math.min(dy, 90);
-    ptr.style.transition = 'none';
-    ptr.style.opacity = Math.min(1, d / 60);
-    ptr.style.transform = `translateY(${d}px) rotate(${d * 4}deg)`;
-  }, { passive: true });
-  page.addEventListener('touchend', () => {
-    if (!active) return;
-    active = false;
-    ptr.style.transition = 'transform .3s, opacity .3s';
-    if (dy > 60) {
-      ptr.classList.add('go');
-      ptr.style.transform = 'translateY(60px)';
-      loadAll(true).finally(() => {
-        ptr.classList.remove('go');
-        ptr.style.opacity = 0; ptr.style.transform = 'translateY(0)';
-      });
-    } else {
-      ptr.style.opacity = 0; ptr.style.transform = 'translateY(0)';
-    }
-  });
-}
-
 /* --------------------------- loading & render --------------------------- */
 // Plain = what the server has stored, with the sections from the last sort: instant, so the page opens at once.
 // poll = fetch new articles and sort them (also the follow-ups while the server is still sorting): pages then
@@ -604,7 +563,7 @@ let pollTimer, polls = 0;
 function schedulePoll() {
   clearTimeout(pollTimer); pollTimer = 0;
   if (!state.pending && !state.late) { polls = 0; return; } // late = slow sources still loading on the server
-  if (state.sortError && !state.late) return; // e.g. no OpenAI credit: don't keep hammering; pull to refresh retries
+  if (state.sortError && !state.late) return; // e.g. no OpenAI credit: don't keep hammering; the refresh button retries
   if (++polls > 20) return;
   pollTimer = setTimeout(() => { pollTimer = 0; loadAll(false, true); }, 1500);
 }
@@ -655,7 +614,7 @@ const FOOTER = `<footer class="foot">
 function statusHtml() {
   const n = state.pending, s = n > 1 ? 's' : '';
   return !n ? ''
-    : state.sortError ? `<div class="errors">Couldn't sort ${n} new article${s}: ${esc(state.sortError)}. Pull down to try again.</div>`
+    : state.sortError ? `<div class="errors">Couldn't sort ${n} new article${s}: ${esc(state.sortError)}. Tap refresh to try again.</div>`
     : `<div class="sorting">${SPIN}${views().length > 1 ? 'Sorting' : 'Translating'} ${n} new article${s}…</div>`;
 }
 
@@ -691,7 +650,7 @@ function renderPage(catId, quiet = false) {
   inner.classList.toggle('quiet', quiet);
   inner.querySelectorAll('.card').forEach((c) => seenObserver.unobserve(c));
   if (!all.length) {
-    inner.innerHTML = `${sorting}<div class="empty"><div class="big">🌙</div>Nothing here yet.<br>Pull down to refresh.</div>${foot}`;
+    inner.innerHTML = `${sorting}<div class="empty"><div class="big">🌙</div>Nothing here yet.<br>New articles arrive every hour.</div>${foot}`;
     return;
   }
   const items = state.seenMode === 'hide' ? all.filter((it) => !shownSeen.has(it.id)) : all;

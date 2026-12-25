@@ -54,7 +54,7 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 body {
   background: var(--bg); color: var(--text); font-family: var(--font-text);
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
@@ -75,7 +75,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 }
 .brand-row { display: flex; align-items: center; gap: 16px; padding: 0 10px 6px 18px; max-width: 780px; margin: 0 auto; }
 .brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
-.asterisk { width: 26px; height: 26px; flex: none; fill: var(--text); stroke: none; animation: rotation 20s linear infinite; }
+.asterisk { width: 26px; height: 26px; flex: none; fill: var(--text); stroke: none; }
+.asterisk.logo { width: 30px; height: 30px; border-radius: 8px; }
 @keyframes rotation { to { transform: rotate(360deg); } }
 .titles { min-width: 0; }
 h1 {
@@ -115,23 +116,16 @@ h1 {
 /* ------------------------------ pager ------------------------------ */
 .pager {
   position: fixed; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden;
-  scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: none;
 }
 .pager::-webkit-scrollbar { display: none; }
 .page {
   position: relative; flex: 0 0 100%; height: 100%; overflow-y: auto; overflow-x: hidden;
-  overscroll-behavior-y: contain; scroll-snap-align: start; scroll-snap-stop: always;
+  overscroll-behavior: none; scroll-snap-align: start; scroll-snap-stop: always;
   padding: calc(var(--header-h, 120px) + 6px) 18px calc(var(--bottom) + 48px);
 }
 .page-inner { max-width: 700px; margin: 0 auto; display: flex; flex-direction: column; }
 
-.ptr {
-  position: absolute; left: 50%; top: calc(var(--header-h, 120px) - 30px); width: 34px; height: 34px; margin-left: -17px;
-  border-radius: 50%; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 1px 4px var(--shadow-md);
-  display: grid; place-items: center; color: var(--control); opacity: 0; pointer-events: none; z-index: 2;
-}
-.ptr svg { width: 16px; height: 16px; stroke-width: 2; }
-.ptr.go svg { animation: spin .9s linear infinite; }
 
 /* ------------------------------ article list ------------------------------ */
 .card {
@@ -230,7 +224,7 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 .seg { display: flex; gap: 2px; font-family: var(--font-ui); }
 .seg button { padding: 4px 11px; border-radius: var(--chip-radius); font-size: 13.5px; font-weight: 700; color: var(--muted); transition: all .2s; }
 .seg button.on { background: var(--color-bg-band); color: var(--color-text-dark); }
-.reader-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+.reader-scroll { flex: 1; overflow-y: auto; overscroll-behavior: none; }
 .article { max-width: 680px; margin: 0 auto; padding: 0 0 calc(var(--bottom) + 64px); }
 .article .a-hero { width: calc(100% - 36px); margin: 18px 18px 0; max-height: 46vh; object-fit: cover; display: block; border-radius: var(--img-radius); box-shadow: 0 1px 3px var(--shadow-sm); }
 .article .a-head { padding: 24px 22px 4px; }
@@ -287,7 +281,7 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 }
 .theme-toggle:hover { transform: scale(1.08); }
 .theme-toggle svg { width: 18px; height: 18px; }
-.sheet-body { overflow-y: auto; padding: 0 18px calc(var(--bottom) + 24px); overscroll-behavior: contain; font-family: var(--font-ui); }
+.sheet-body { overflow-y: auto; padding: 0 18px calc(var(--bottom) + 24px); overscroll-behavior: none; font-family: var(--font-ui); }
 .group { border: 1px solid var(--line); border-radius: var(--img-radius); margin-bottom: 14px; overflow: hidden; background: var(--surface); }
 .group-head { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line); }
 .group-head input { flex: 1; min-width: 0; font: inherit; font-family: var(--font-head); font-weight: 700; font-size: 16px; color: var(--text); background: none; border: 0; outline: none; padding: 4px 0; }
@@ -415,8 +409,6 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 }
 .card:focus-visible { outline: 2px solid var(--color-bg-band); outline-offset: 4px; border-radius: var(--img-radius); }
 
-/* Phones/tablets: pull-to-refresh replaces the refresh button, leaving room for the title and date. */
-@media (pointer: coarse) { #refreshBtn { display: none; } }
 @media (max-width: 520px) {
   .brand-row { gap: 12px; padding-right: 6px; }
   .actions { gap: 2px; }
@@ -424,12 +416,12 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 
 /* ------------------------------ landing (signed out) ------------------------------ */
 .wordmark { font-family: var(--font-head); font-weight: 900; letter-spacing: -.01em; }
-.wordmark .rss { background: var(--color-bg-song); color: var(--color-text-dark); border-radius: 5px; padding: 0 .12em; margin-left: .02em; }
+.wordmark .rss { background: #EE5A24; color: #fff; border-radius: 5px; padding: 0 .12em; margin-left: .02em; }
 body.signed-out .topbar, body.signed-out .pager { visibility: hidden; }
-.landing { position: fixed; inset: 0; z-index: 100; overflow-y: auto; background: var(--bg); color: var(--text); font-family: var(--font-ui); -webkit-overflow-scrolling: touch; }
+.landing { position: fixed; inset: 0; z-index: 100; overflow-y: auto; overscroll-behavior: none; background: var(--bg); color: var(--text); font-family: var(--font-ui); -webkit-overflow-scrolling: touch; }
 .l-top { display: flex; align-items: center; justify-content: space-between; max-width: 1040px; margin: 0 auto; padding: calc(var(--top) + 18px) 20px 0; }
 .l-brand { display: flex; align-items: center; gap: 10px; font-size: 22px; }
-.l-brand .asterisk { width: 24px; height: 24px; }
+.l-brand .asterisk { width: 32px; height: 32px; }
 .l-link { font-size: 14px; color: var(--muted); text-decoration: none; }
 .l-link:hover { color: var(--text); }
 .l-hero { max-width: 1040px; margin: 0 auto; padding: 56px 20px 40px; display: grid; grid-template-columns: 1.15fr .85fr; gap: 48px; align-items: center; }
