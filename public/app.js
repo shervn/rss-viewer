@@ -28,8 +28,8 @@ const saveSeen = () => {
   seenSaveTimer = setTimeout(() => localStorage.setItem('seen', JSON.stringify([...seenSet].slice(-6000))), 400);
 };
 const isSeen = (id) => seenSet.has(id) || readSet.has(id);
-// What the list styles (dims/hides) as seen. It's a snapshot, taken when the app opens, on refresh and
-// when the seen mode changes: never in between, so cards don't dim or vanish while you're reading them.
+// What the list styles (dims/hides) as seen. It's a snapshot, taken when the app opens, when you switch to another
+// section and when the seen mode changes: never while you're in a section, so cards don't dim or vanish under you.
 let shownSeen = new Set();
 const snapshotSeen = () => { shownSeen = new Set([...seenSet, ...readSet]); };
 state.seenMode = ['show', 'dim', 'hide'].includes(localStorage.getItem('seenMode')) ? localStorage.getItem('seenMode') : 'dim';
@@ -522,7 +522,16 @@ function setActive(i, force) {
   localStorage.setItem('catIndex', i);
   if (!views()[i]) return;
   highlight(i, force);
+  restyleSeen(views()[i].id);
   if (Date.now() - state.time > 5 * 60e3) loadFresh(); // one request loads every section
+}
+// Arriving in a section: what you saw anywhere so far now counts as read here too.
+function restyleSeen(catId) {
+  snapshotSeen();
+  const page = pages.find((p) => p.dataset.cat === catId);
+  if (!page) return;
+  if (state.seenMode === 'hide') { delete page.dataset.sig; renderPage(catId, true); return; } // read ones disappear
+  page.querySelectorAll('.card').forEach((c) => c.classList.toggle('seen', shownSeen.has(c.dataset.id)));
 }
 
 let scrollRaf = 0, settleTimer = 0;
