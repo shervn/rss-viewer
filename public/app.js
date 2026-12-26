@@ -972,15 +972,43 @@ function renderAdmin() {
       <div><b>${u.length}</b><span>accounts</span></div>
       <div><b>${active}</b><span>active this week</span></div>
       <div><b>${usd(cost)}</b><span>OpenAI, 30 days</span></div>
+      <div><b>${awsCost?.thisMonth ? usd(awsCost.thisMonth.total) : '…'}</b><span>AWS, this month</span></div>
     </div>` : ''}
     ${usageHtml()}
+    ${awsHtml()}
     ${usersHtml()}`;
 }
+// AWS cost of this stack (Cost Explorer, refreshed at most every 12 h by the server).
+let awsCost = null;
+async function loadAws(refresh = false) {
+  try { awsCost = await api(`/api/admin/aws${refresh ? '?refresh=1' : ''}`); } catch (e) { awsCost = { error: e.message }; }
+}
+$('#adminBody').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-aws-refresh]');
+  if (!b) return;
+  b.disabled = true; b.textContent = 'Updating…';
+  await loadAws(true);
+  renderAdmin();
+});
+function awsHtml() {
+  if (!awsCost || awsCost.off) return '';
+  if (awsCost.error && !awsCost.thisMonth) return `<div class="usage">AWS cost unavailable: ${esc(awsCost.error)}</div>`;
+  const rows = (awsCost.thisMonth?.services || []).map((x) => `<tr><td>${esc(x.name)}</td><td>${usd(x.usd)}</td></tr>`).join('');
+  const when = awsCost.at ? new Date(awsCost.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  return `<div class="group admin-users">
+    <div class="group-head"><h3>AWS · ${usd(awsCost.thisMonth?.total || 0)} this month</h3></div>
+    <div class="note">Stack <b>${esc(awsCost.stack || '')}</b>, from AWS Cost Explorer (it lags about a day). Last month: ${usd(awsCost.lastMonth?.total || 0)}.
+      The Route 53 zone ($0.50/month) and the sign-in certificate aren't part of the stack and aren't counted. Updated ${esc(when)}.
+      <button class="linkish" data-aws-refresh>Update now</button></div>
+    ${rows ? `<table><thead><tr><th>Service</th><th>Cost</th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="note">No costs recorded for this stack yet this month.</div>'}
+  </div>`;
+}
+
 function openAdmin() {
   renderAdmin();
   adminSheet.classList.add('open'); scrim.classList.add('open'); adminSheet.setAttribute('aria-hidden', 'false');
   history.pushState({ overlay: 'admin' }, '');
-  Promise.all([loadUsage(), loadUsers()]).then(renderAdmin);
+  Promise.all([loadUsage(), loadUsers(), loadAws()]).then(renderAdmin);
 }
 function closeAdmin() {
   adminSheet.classList.remove('open'); scrim.classList.remove('open'); adminSheet.setAttribute('aria-hidden', 'true');

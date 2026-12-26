@@ -253,6 +253,7 @@ Resources:
           ALLOWED_EMAILS: !Ref AllowedEmails
           ADMIN_EMAILS: !Ref AdminEmails
           GA_MEASUREMENT_ID: !Ref GaMeasurementId
+          AWS_COST_STACK: !Ref AWS::StackName
           OPENAI_API_KEY: !Ref OpenAIApiKey
           OPENAI_ADMIN_KEY: !Ref OpenAIAdminKey
           OPENAI_MODEL: !Ref OpenAIModel
@@ -260,6 +261,10 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref ReaderTable }
         - DynamoDBCrudPolicy: { TableName: !Ref ReactionsTable }
+        - Statement: # admin panel: this stack's AWS cost (read-only; Cost Explorer has no resource-level permissions)
+            - Effect: Allow
+              Action: ce:GetCostAndUsage
+              Resource: '*'
 
   # Every hour, for everybody: fetch every source anyone follows, store and embed new articles, translate
   # headlines. Same code as the web function, longer timeout, no API Gateway in front.

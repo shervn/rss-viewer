@@ -30,7 +30,7 @@ Anyone can sign up (email + password, or Google). Each account has its own sourc
 
 **Accounts and running it**
 - Sign up with email (confirmed by a code) or Google; reset a forgotten password; optionally limit who may join (`ALLOWED_EMAILS`).
-- **Admin panel** for `ADMIN_EMAILS`: a shield icon opens accounts, weekly actives, each account's sources and last visit, and the OpenAI cost per account.
+- **Admin panel** for `ADMIN_EMAILS`: a shield icon opens accounts, weekly actives, each account's sources and last visit, the OpenAI cost per account, and the AWS cost of the stack by service (Cost Explorer, by the `aws:cloudformation:stack-name` cost allocation tag).
 - **Private by default:** everything needs an account, sessions are signed cookies, and Cognito tokens and the OpenAI key never reach the browser. Feed links can only point to public addresses.
 - **Analytics only with consent:** with `GA_MEASUREMENT_ID` set, Google Analytics loads only after a visitor agrees. See `public/privacy.html`.
 
