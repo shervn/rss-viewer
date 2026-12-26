@@ -414,7 +414,13 @@ function buildShell() {
   });
   if (!state.config.feeds.length) {
     tabEls.forEach((t) => t.remove()); tabEls = []; pages = [];
-    pager.innerHTML = `<section class="page"><div class="empty"><div class="big">📭</div><b>Welcome to HouRSS.</b><br>Two steps: <b>1.</b> add a few sources (or pick suggestions), <b>2.</b> choose sections, the pages you'll swipe between, like <i>Tech</i> or <i>World politics</i>.<br>HouRSS then files every article into the right one, every hour.<br><button class="btn" id="startBtn">Choose sources</button></div></section>`;
+    pager.innerHTML = `<section class="page"><div class="welcome">
+      <h2>Welcome to HouRSS</h2>
+      <p>Two steps, and your news sorts itself every hour.</p>
+      <div class="step"><span class="l-num">1</span><div><b>Add sources</b><span>Where your news comes from: newspapers, blogs, anything with a feed. Pick from suggestions or paste a link.</span></div></div>
+      <div class="step"><span class="l-num">2</span><div><b>Choose sections</b><span>The pages you'll swipe between, like <i>World</i>, <i>Tech</i> or <i>Munich</i>. HouRSS puts every article in the right one.</span></div></div>
+      <button class="btn" id="startBtn">Start with sources</button>
+    </div></section>`;
     $('#startBtn').onclick = () => { openSheet('sources'); setTimeout(() => $('#suggested')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350); };
   }
   state.index = Math.min(state.index, Math.max(0, cats.length - 1));
@@ -720,7 +726,9 @@ function renderPage(catId, quiet = false) {
   }
   page.dataset.sig = sig;
   const foot = FOOTER; // (unreachable sources are shown in Settings, with a red dot on the button)
-  const sorting = `<div class="status">${status}</div>`;
+  const nudge = state.config.translation?.enabled && !state.config.sections.length && state.config.feeds.length
+    ? `<div class="nudge"><div><b>Everything is in one long list.</b> Split it into sections, like <i>World</i>, <i>Tech</i> or your city, and swipe between them.</div><button class="btn" data-open-sections>Choose sections</button></div>` : '';
+  const sorting = `${nudge}<div class="status">${status}</div>`;
   // Keep the card at the top of the screen where it is, even if new articles arrive above it.
   let anchor = null;
   if (quiet && page.scrollTop > 0) {
@@ -811,6 +819,7 @@ pager.addEventListener('click', (e) => {
   if (rb) return toggleReaction(findItem(rb.closest('.react').dataset.id), rb.dataset.r);
   const seenMode = e.target.closest('[data-seen-mode]');
   if (seenMode) return setSeenMode(seenMode.dataset.seenMode);
+  if (e.target.closest('[data-open-sections]')) return openSheet('sections');
   const card = e.target.closest('.card');
   if (!card) return;
   const item = findItem(card.dataset.id);
@@ -1092,11 +1101,11 @@ const SECTION_PRESETS = [
   ['Germany', 'German politics, economy and society'],
   ['Iran', 'politics, society, economy and human rights in Iran'],
 ];
-function presetChips(sections) {
+function presetChips(sections, first = false) {
   const have = new Set(sections.map((x) => x.name.trim().toLowerCase()));
   const left = SECTION_PRESETS.map((p, i) => [p, i]).filter(([[n]]) => !have.has(n.toLowerCase()));
   if (!left.length) return '';
-  return `<div class="presets"><div class="presets-label">Ready-made sections, tap to add:</div>${left.map(([[n], i]) => `<button class="preset" data-act="preset" data-i="${i}">+ ${esc(n)}</button>`).join('')}</div>`;
+  return `<div class="presets${first ? ' first' : ''}"><div class="presets-label">${first ? 'Start with a few of these (tap to add):' : 'Or add a ready-made one:'}</div>${left.map(([[n], i]) => `<button class="preset" data-act="preset" data-i="${i}">+ ${esc(n)}</button>`).join('')}</div>`;
 }
 
 // Suggested sources: a short, hand-picked catalogue by topic (public/suggested.json). One tap adds a source;
@@ -1163,31 +1172,38 @@ function renderSheet() {
   const counts = state.counts || {};
   $('#settingsBtn').classList.toggle('alert', state.errors.length > 0);
 
-  const sectionsTab = `
-    <div class="tab-intro">
-      <b>Sections are the pages you swipe between</b>, like a newspaper's <i>Politics</i> or <i>Tech</i> pages.
-      You don't sort anything: HouRSS reads every article from all your sources and puts it in the section it's most about.
-    </div>
+  const tabsDemo = (names) => `<div class="demo-tabs" aria-hidden="true">${names.map((n, i) => `<span class="${i === 0 ? 'on' : ''}">${esc(n)}</span>`).join('')}</div>`;
+  const sectionsTab = sections.length ? `
+    <div class="tab-intro"><b>Sections are the pages you swipe between.</b> HouRSS puts every article from your sources into the one it's most about.</div>
     <div class="group" id="sections">
-      <div class="group-head"><h3>Your sections${sections.length ? ` · ${sections.length}` : ''}</h3><button class="mini" data-act="addsec" aria-label="Add a section">${ICON.plus}</button></div>
-      ${sections.length ? '' : '<div class="note">No sections yet, so everything shows in one list. Add your own with +, or start from one below.</div>'}
+      <div class="group-head"><h3>Your sections · ${sections.length}</h3></div>
       ${sections.map((sec, si) => `
         <div class="sec-row" data-si="${si}">
           <div class="sec-fields">
             <div class="sec-top">
-              <input class="sec-name" value="${esc(sec.name)}" data-act="secname" placeholder="Name, e.g. Tech" aria-label="Section name" maxlength="60">
-              ${sec.id && counts[sec.id] != null ? `<span class="sec-count">${counts[sec.id]} today</span>` : ''}
+              <input class="sec-name" value="${esc(sec.name)}" data-act="secname" placeholder="Name, e.g. Munich" aria-label="Section name" maxlength="60">
+              ${sec.id && counts[sec.id] != null ? `<span class="sec-count">${counts[sec.id]} today</span>` : '<span class="sec-count">new</span>'}
             </div>
-            <input class="sec-desc" value="${esc(sec.description || '')}" data-act="secdesc" placeholder="What belongs here, e.g. startups, AI, gadgets" aria-label="What belongs in this section" maxlength="300">
+            <input class="sec-desc" value="${esc(sec.description || '')}" data-act="secdesc" placeholder="What belongs here, e.g. events, city news, transport" aria-label="What belongs in this section" maxlength="300">
           </div>
           <button class="mini" data-act="secup" aria-label="Move up" ${si === 0 ? 'disabled style="opacity:.3"' : ''}>${ICON.up}</button>
           <button class="mini" data-act="secdown" aria-label="Move down" ${si === sections.length - 1 ? 'disabled style="opacity:.3"' : ''}>${ICON.down}</button>
           <button class="mini" data-act="delsec" aria-label="Delete section">${ICON.trash}</button>
         </div>`).join('')}
+      <button class="add-sec" data-act="addsec">${ICON.plus} Create your own section</button>
     </div>
     ${presetChips(sections)}
-    <div class="hint">Tip: a few words of description make the sorting better. 3 to 6 sections work best.
-      ${feeds.length ? '' : '<br><button class="linkish" data-goto="sources">Add some sources first →</button>'}</div>`;
+    <div class="hint">A name and a few words are enough; the words help HouRSS decide. Changes are saved when you tap <b>Done</b>.</div>` : `
+    <div class="why-sections">
+      ${tabsDemo(['World', 'Tech', 'Munich', 'Culture'])}
+      <h3>Why sections?</h3>
+      <p>Instead of one endless list, your news is split into a few pages you swipe between, one per topic you care about.
+        You decide the topics. HouRSS reads every article and puts it on the right page, whichever outlet wrote it.</p>
+    </div>
+    ${presetChips(sections, true)}
+    <button class="btn ghost add-own" data-act="addsec">${ICON.plus} Create your own section</button>
+    <div class="hint">Name it and add a few words, e.g. <b>Munich</b>: <i>events, city news, transport</i>. Changes are saved when you tap <b>Done</b>.
+      ${feeds.length ? '' : '<br><button class="linkish" data-goto="sources">You have no sources yet: add some first →</button>'}</div>`;
 
   const sourcesTab = `
     <div class="tab-intro"><b>Sources are where articles come from</b>: news sites, blogs, newsletters, anything with an RSS feed.

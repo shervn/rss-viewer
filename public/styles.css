@@ -521,3 +521,42 @@ body.signed-out .topbar, body.signed-out .pager { visibility: hidden; }
 .preset:hover { border-color: var(--muted); }
 .sugg-pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
 .sugg-pick select { font: inherit; font-size: 14px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--chip-radius); padding: 7px 8px; }
+
+/* nicer dropdowns: pill with a chevron, same in light and dark */
+.lang-select, .sugg-pick select {
+  -webkit-appearance: none; appearance: none; font: inherit; font-family: var(--font-ui); font-size: 13.5px; color: var(--text);
+  background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 13px;
+  border: 1px solid var(--line); border-radius: 999px; padding: 7px 30px 7px 12px; cursor: pointer; max-width: 150px; text-overflow: ellipsis;
+}
+.lang-select:hover, .sugg-pick select:hover { border-color: var(--muted); }
+.lang-select:focus-visible, .sugg-pick select:focus-visible { outline: 2px solid var(--color-bg-band); outline-offset: 1px; }
+.read-in .lang-select { max-width: 60%; font-size: 14px; padding: 9px 32px 9px 14px; }
+.sugg-pick select { font-size: 14px; max-width: 60%; }
+
+/* sections: explained for first-timers */
+.why-sections { border: 1px solid var(--line); border-radius: var(--img-radius); background: var(--surface); padding: 16px; margin-bottom: 14px; }
+.why-sections h3 { margin: 12px 0 4px; font-family: var(--font-head); font-size: 17px; }
+.why-sections p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.demo-tabs { display: flex; gap: 6px; padding: 8px; border-radius: 10px; background: var(--surface-2); overflow: hidden; }
+.demo-tabs span { font-family: var(--font-ui); font-size: 13.5px; padding: 5px 10px; border-radius: var(--chip-radius); color: var(--muted); white-space: nowrap; }
+.demo-tabs span.on { background: var(--pastel-mint); color: var(--color-text-dark); }
+.presets.first .preset { font-size: 14.5px; padding: 9px 14px; border-style: solid; border-color: var(--line); background: var(--surface); }
+.add-own { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 10px; }
+.add-own svg, .add-sec svg { width: 16px; height: 16px; }
+.add-sec { width: 100%; display: flex; align-items: center; gap: 8px; padding: 12px 14px; font-family: var(--font-ui); font-size: 14px; font-weight: 700; color: var(--text); border-top: 1px solid var(--line); }
+.add-sec:hover { background: var(--control-hover); }
+
+/* main page nudge: sources but no sections */
+.nudge { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px; margin: 4px 0 16px; border-radius: var(--img-radius); background: var(--surface-2); font-family: var(--font-ui); font-size: 14px; line-height: 1.5; color: var(--muted); }
+.nudge > div { flex: 1 1 220px; }
+.nudge b { color: var(--text); }
+
+/* welcome (no sources yet) */
+.welcome { max-width: 460px; margin: 40px auto 0; font-family: var(--font-ui); }
+.welcome h2 { font-family: var(--font-head); font-weight: 900; font-size: 26px; margin: 0 0 4px; }
+.welcome > p { margin: 0 0 20px; color: var(--muted); }
+.welcome .step { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px; }
+.welcome .step b { display: block; color: var(--text); margin-bottom: 2px; }
+.welcome .step span:not(.l-num) { color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+.welcome .step:nth-of-type(2) .l-num { background: var(--color-bg-band); }
+.welcome .btn { margin-top: 8px; width: 100%; padding: 12px; }
