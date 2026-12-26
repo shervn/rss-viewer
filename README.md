@@ -18,14 +18,14 @@ Anyone can sign up (email + password, or Google). Each account has its own sourc
 
 **Reading**
 - **Only the last 24 hours, newest first.** No archive and no cap: each section opens with its newest 40 articles, and older ones load from the server as you scroll.
-- **Your sections.** Name them and add a few words each, or pick from ten ready-made ones. Each article lands in the one section it fits best, by topic rather than by outlet.
+- **Your sections.** The sheet has two tabs, *Sections* (the pages you swipe between, with today's article count each) and *Sources* (where articles come from). Name sections and add a few words each, or tap one of ten ready-made ones. Each article lands in the one section it fits best, by topic rather than by outlet.
 - **Your language, per source.** When you add a source you choose what to read it in: as published, English, Deutsch, فارسی, Français and a dozen more. *Automatic* picks your language when the feed is in another one. Every translated article has an **Original** button.
 - **Read state.** Articles you opened or scrolled past can be dimmed, hidden or shown (the "Read:" pill), synced across your devices.
 - **👍 / 👎** per article, kept permanently; tap again to undo.
 - **Made for reading:** a clean reader view, right-to-left text, light and dark themes, swipe between sections, installable as an app (PWA). No refresh button, bounce or pull-to-refresh: the hourly refresh keeps it current, and the app checks for news when you open it or come back to it.
 
 **Sources**
-- Paste a feed link, import an OPML file (export works too), or tap from about 60 suggested sources in five topics (`public/suggested.json`).
+- Paste a feed link, import an OPML file (export works too), or browse about 60 suggested sources in five topics (`public/suggested.json`).
 - Every link out to a source carries `utm_source=hourss.app`, so publishers can see where readers come from.
 
 **Accounts and running it**

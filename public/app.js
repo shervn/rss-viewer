@@ -415,7 +415,7 @@ function buildShell() {
   if (!state.config.feeds.length) {
     tabEls.forEach((t) => t.remove()); tabEls = []; pages = [];
     pager.innerHTML = `<section class="page"><div class="empty"><div class="big">📭</div><b>Welcome to HouRSS.</b><br>Two steps: <b>1.</b> add a few sources (or pick suggestions), <b>2.</b> choose sections, the pages you'll swipe between, like <i>Tech</i> or <i>World politics</i>.<br>HouRSS then files every article into the right one, every hour.<br><button class="btn" id="startBtn">Choose sources</button></div></section>`;
-    $('#startBtn').onclick = () => { openSheet(); setTimeout(() => $('#suggested')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350); };
+    $('#startBtn').onclick = () => { openSheet('sources'); setTimeout(() => $('#suggested')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350); };
   }
   state.index = Math.min(state.index, Math.max(0, cats.length - 1));
   measureHeader();
@@ -572,6 +572,7 @@ function mergeFirstPages(data) {
   const keep = prev.filter((it) => !ids.has(it.id) && oldest.has(it.section) && olderItem(it, oldest.get(it.section)));
   const kept = new Set(keep.map((it) => it.section));
   state.items = [...data.items, ...keep].sort((a, b) => b.date - a.date || (a.id < b.id ? 1 : -1));
+  if (data.counts) state.counts = data.counts;
   state.more = Object.fromEntries(Object.keys({ ...data.more, ...prevMore }).map((k) => [k, kept.has(k) ? !!prevMore[k] : !!data.more?.[k]]));
 }
 const olderItem = (a, b) => a.date < b.date || (a.date === b.date && a.id < b.id);
@@ -962,8 +963,11 @@ const sheet = $('#sheet'), scrim = $('#scrim');
 let draft = null;
 
 const configOf = (c) => ({ sections: c.sections, feeds: c.feeds });
-function openSheet() {
+function openSheet(tab) {
   draft = structuredClone(configOf(state.config));
+  let saved = null; try { saved = localStorage.getItem('sheetTab'); } catch {}
+  sheetTab = tab || (!draft.feeds.length ? 'sources' : saved || 'sections');
+  $('#sheetTabs').querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === sheetTab); b.setAttribute('aria-selected', b.dataset.tab === sheetTab); });
   renderSheet();
   loadSuggestions();
   sheet.classList.add('open'); scrim.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
@@ -1092,7 +1096,7 @@ function presetChips(sections) {
   const have = new Set(sections.map((x) => x.name.trim().toLowerCase()));
   const left = SECTION_PRESETS.map((p, i) => [p, i]).filter(([[n]]) => !have.has(n.toLowerCase()));
   if (!left.length) return '';
-  return `<div class="sugg-tabs presets"><span class="presets-label">Add a ready-made one:</span>${left.map(([[n], i]) => `<button data-act="preset" data-i="${i}">+ ${esc(n)}</button>`).join('')}</div>`;
+  return `<div class="presets"><div class="presets-label">Ready-made sections, tap to add:</div>${left.map(([[n], i]) => `<button class="preset" data-act="preset" data-i="${i}">+ ${esc(n)}</button>`).join('')}</div>`;
 }
 
 // Suggested sources: a short, hand-picked catalogue by topic (public/suggested.json). One tap adds a source;
@@ -1104,7 +1108,9 @@ function suggestionsHtml() {
   const have = new Set(draft.feeds.map((f) => f.url));
   return `<div class="group" id="suggested">
     <div class="group-head"><h3>Suggested sources</h3></div>
-    <div class="sugg-tabs">${suggestions.groups.map((x, i) => `<button data-act="suggtab" data-i="${i}" class="${i === suggTab ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</div>
+    <label class="sugg-pick">Browse
+      <select data-act="suggsel" aria-label="Suggested sources by topic">${suggestions.groups.map((x, i) => `<option value="${i}" ${i === suggTab ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+    </label>
     <div class="note">${esc(g.blurb)}</div>
     ${g.feeds.map((f, j) => `
       <div class="row sugg-row">
@@ -1138,25 +1144,40 @@ async function loadUsage() {
   if (el) el.outerHTML = usageHtml();
 }
 
+// The sheet has two tabs, one job each: Sections (the pages you swipe between) and Sources (where articles come from).
+let sheetTab = null;
+function setSheetTab(tab) {
+  sheetTab = tab;
+  try { localStorage.setItem('sheetTab', tab); } catch {}
+  $('#sheetTabs').querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
+  renderSheet();
+  $('#sheetBody').scrollTop = 0;
+}
+$('#sheetTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b && b.dataset.tab !== sheetTab) setSheetTab(b.dataset.tab); });
+
 function renderSheet() {
   const trOn = state.config.translation?.enabled;
   const body = $('#sheetBody');
   const { sections, feeds } = draft;
   const bad = new Map(state.errors.filter((e) => e.feedId).map((e) => [e.feedId, e.error])); // from the last refresh
-  body.innerHTML = `
-    ${trOn ? '' : `<div class="hint">AI is off: add <code>OPENAI_API_KEY=…</code> to .env and restart the server. Without it, everything shows in one list.</div>`}
+  const counts = state.counts || {};
+  $('#settingsBtn').classList.toggle('alert', state.errors.length > 0);
+
+  const sectionsTab = `
+    <div class="tab-intro">
+      <b>Sections are the pages you swipe between</b>, like a newspaper's <i>Politics</i> or <i>Tech</i> pages.
+      You don't sort anything: HouRSS reads every article from all your sources and puts it in the section it's most about.
+    </div>
     <div class="group" id="sections">
-      <div class="group-head"><h3>Sections</h3><button class="mini" data-act="addsec" aria-label="Add section">${ICON.plus}</button></div>
-      <div class="note sec-explain">
-        <b>Sections are the pages you swipe between</b>, like a newspaper's Politics or Tech pages. You don't sort anything:
-        HouRSS reads every article from all your sources and files it into the one section it's most about.
-        ${sections.length ? 'Describe each in a few words; 3 to 6 sections work best.' : 'Without sections, everything is one list.'}
-      </div>
-      ${presetChips(sections)}
+      <div class="group-head"><h3>Your sections${sections.length ? ` · ${sections.length}` : ''}</h3><button class="mini" data-act="addsec" aria-label="Add a section">${ICON.plus}</button></div>
+      ${sections.length ? '' : '<div class="note">No sections yet, so everything shows in one list. Add your own with +, or start from one below.</div>'}
       ${sections.map((sec, si) => `
         <div class="sec-row" data-si="${si}">
           <div class="sec-fields">
-            <input class="sec-name" value="${esc(sec.name)}" data-act="secname" placeholder="Name, e.g. Tech" aria-label="Section name" maxlength="60">
+            <div class="sec-top">
+              <input class="sec-name" value="${esc(sec.name)}" data-act="secname" placeholder="Name, e.g. Tech" aria-label="Section name" maxlength="60">
+              ${sec.id && counts[sec.id] != null ? `<span class="sec-count">${counts[sec.id]} today</span>` : ''}
+            </div>
             <input class="sec-desc" value="${esc(sec.description || '')}" data-act="secdesc" placeholder="What belongs here, e.g. startups, AI, gadgets" aria-label="What belongs in this section" maxlength="300">
           </div>
           <button class="mini" data-act="secup" aria-label="Move up" ${si === 0 ? 'disabled style="opacity:.3"' : ''}>${ICON.up}</button>
@@ -1164,17 +1185,24 @@ function renderSheet() {
           <button class="mini" data-act="delsec" aria-label="Delete section">${ICON.trash}</button>
         </div>`).join('')}
     </div>
+    ${presetChips(sections)}
+    <div class="hint">Tip: a few words of description make the sorting better. 3 to 6 sections work best.
+      ${feeds.length ? '' : '<br><button class="linkish" data-goto="sources">Add some sources first →</button>'}</div>`;
+
+  const sourcesTab = `
+    <div class="tab-intro"><b>Sources are where articles come from</b>: news sites, blogs, newsletters, anything with an RSS feed.
+      Every hour HouRSS checks them all.</div>
     <form class="form" id="addForm">
       <h3>Add a source</h3>
       <input class="field" name="url" type="url" placeholder="Feed link, e.g. https://example.com/feed.xml" required inputmode="url" autocomplete="off">
       ${trOn ? `<label class="read-in">Read it in ${langSelect('auto', 'name="to"', 'Language to read this source in', true)}</label>` : ''}
       <button class="btn" type="submit">Add source</button>
     </form>
-    ${suggestionsHtml()}
     <div class="group">
-      <div class="group-head"><h3>Sources${feeds.length ? ` · ${feeds.length}` : ''}</h3></div>
+      <div class="group-head"><h3>Your sources${feeds.length ? ` · ${feeds.length}` : ''}</h3></div>
+      ${feeds.length ? '' : '<div class="note">None yet. Add a link above, or pick some below.</div>'}
       ${bad.size ? `<div class="note bad-note">${bad.size} source${bad.size > 1 ? 's' : ''} couldn't be reached on the last refresh (red). Fix the link, or remove the source.</div>` : ''}
-      ${trOn ? `<div class="note"><b>Read in</b>: the language you see a source in. HouRSS translates its headlines and articles; in an article you can always switch back to the original.</div>` : ''}
+      ${trOn && feeds.length ? `<div class="note">The menu on each source is the language you read it in. In an article you can always switch back to the original.</div>` : ''}
       ${feeds.map((f, fi) => `
         <div class="row${bad.has(f.id) ? ' bad' : ''}" data-fi="${fi}">
           ${favicon(f)}
@@ -1187,22 +1215,27 @@ function renderSheet() {
           <button class="mini" data-act="delfeed" aria-label="Remove">${ICON.trash}</button>
         </div>`).join('')}
     </div>
-    <details class="group howto">
-      <summary>How HouRSS works</summary>
-      <ol>
-        <li><b>Add sources</b>: paste a site or feed link, import OPML, or pick suggestions above.</li>
-        <li><b>Describe sections</b>: a name and a few words each, e.g. <i>"Munich: events, city news"</i>.</li>
-        <li><b>Every hour</b> HouRSS fetches all sources and files each new article into the section it fits best.</li>
-        <li><b>Toggle EN</b> on a source to read it in English.</li>
-        <li><b>Swipe</b> between sections, 👍 / 👎 what you liked. Only the last 24 hours are kept, so you can finish.</li>
-      </ol>
-    </details>
+    ${suggestionsHtml()}
     <div class="btn-row">
       <label class="btn ghost">Import OPML<input type="file" accept=".opml,.xml,text/xml" id="opmlFile" hidden></label>
       <a class="btn ghost" href="/api/opml" download id="exportBtn">Export OPML</a>
     </div>
-    ${state.config.accounts ? `<div class="hint" style="padding-top:14px">Signed in as <b>${esc(state.config.user?.email || '')}</b></div><button class="btn ghost" id="logoutBtn" style="width:100%;margin-top:6px">Log out</button>` : ''}
     <div class="hint" style="padding-top:10px">Import adds the file's feeds (its folders are ignored) and isn't kept. Export downloads your sources as an OPML file.</div>`;
+
+  body.innerHTML = `
+    ${trOn ? '' : `<div class="hint">AI is off: add <code>OPENAI_API_KEY=…</code> to .env and restart the server. Without it, everything shows in one list.</div>`}
+    ${sheetTab === 'sections' ? sectionsTab : sourcesTab}
+    <details class="group howto">
+      <summary>How HouRSS works</summary>
+      <ol>
+        <li><b>Sources</b> are where articles come from: paste a feed link, import OPML, or pick suggestions.</li>
+        <li><b>Sections</b> are the pages you swipe between: a name and a few words each, e.g. <i>"Munich: events, city news"</i>.</li>
+        <li><b>Every hour</b> HouRSS fetches all sources and puts each new article into the section it fits best.</li>
+        <li><b>Languages:</b> choose per source what to read it in; articles keep an Original button.</li>
+        <li>Only the last 24 hours are kept, so once you've gone through your sections, you're done.</li>
+      </ol>
+    </details>
+    ${state.config.accounts ? `<div class="hint" style="padding-top:14px">Signed in as <b>${esc(state.config.user?.email || '')}</b></div><button class="btn ghost" id="logoutBtn" style="width:100%;margin-top:6px">Log out</button>` : ''}`;
 }
 
 $('#sheetBody').addEventListener('click', async (e) => {
@@ -1220,6 +1253,8 @@ $('#sheetBody').addEventListener('click', async (e) => {
     location.href = '/api/opml';
     return;
   }
+  const go = e.target.closest('[data-goto]');
+  if (go) return setSheetTab(go.dataset.goto);
   const btn = e.target.closest('button[data-act]');
   if (!btn) return;
   const act = btn.dataset.act;
@@ -1282,6 +1317,7 @@ $('#sheetBody').addEventListener('change', async (e) => {
     }
     return;
   }
+  if (el.dataset.act === 'suggsel') { suggTab = Number(el.value); const y = $('#sheetBody').scrollTop; renderSheet(); $('#sheetBody').scrollTop = y; return; }
   if (el.dataset.act === 'to') { const f = draft.feeds[Number(el.closest('[data-fi]').dataset.fi)]; f.to = el.value; delete f.translate; }
   if (el.dataset.act === 'url') {
     const feed = draft.feeds[Number(el.closest('[data-fi]').dataset.fi)];
@@ -1333,7 +1369,7 @@ async function commitDraft() {
   } catch (e) { toast(`Save failed: ${e.message}`); }
 }
 
-$('#settingsBtn').onclick = openSheet;
+$('#settingsBtn').onclick = () => openSheet();
 $('#sheetDone').onclick = () => history.back();
 scrim.onclick = () => history.back();
 

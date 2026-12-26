@@ -75,7 +75,9 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 }
 .brand-row { display: flex; align-items: center; gap: 16px; padding: 0 10px 6px 18px; max-width: 780px; margin: 0 auto; }
 .brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
-.asterisk { width: 26px; height: 26px; flex: none; fill: var(--text); stroke: none; animation: rotation 20s linear infinite; }
+/* Like shervn.com: the box spins about its own centre (a plain rotation mobile Safari animates reliably), the glyph turns with it. */
+.asterisk { display: block; width: 26px; height: 26px; flex: none; transform-origin: 50% 50%; animation: rotation 20s linear infinite; }
+.asterisk-glyph { display: block; width: 100%; height: 100%; fill: var(--text); stroke: none; }
 @keyframes rotation { to { transform: rotate(360deg); } }
 .titles { min-width: 0; }
 h1 {
@@ -380,6 +382,8 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+/* The asterisk keeps its slow spin, as on shervn.com */
+@media (prefers-reduced-motion: reduce) { .asterisk { animation: rotation 20s linear infinite !important; } }
 
 /* 👍 / 👎: muted icons; the chosen one becomes a pastel chip (mint = like, dusty rose = dislike) */
 .react { display: flex; gap: 6px; margin-top: 4px; }
@@ -477,8 +481,7 @@ body.signed-out .topbar, body.signed-out .pager { visibility: hidden; }
 .seen-pill.on { color: var(--text); background: var(--surface-2); }
 @media (max-width: 380px) { .seen-pill span { display: none; } .seen-pill { padding: 0 8px; } }
 .sec-explain { line-height: 1.6; }
-.presets { border-bottom: 1px solid var(--line); }
-.presets-label { font-size: 12.5px; color: var(--muted); align-self: center; margin-right: 2px; }
+
 .lang-select { font: inherit; font-size: 12.5px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--chip-radius); padding: 5px 6px; max-width: 130px; flex: none; }
 .read-in { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-family: var(--font-ui); font-size: 14px; color: var(--muted); }
 .read-in .lang-select { max-width: 60%; font-size: 14px; padding: 8px; }
@@ -502,3 +505,19 @@ body.signed-out .topbar, body.signed-out .pager { visibility: hidden; }
 .l-rss p { margin: 0; font-family: var(--font-text); font-size: 15px; line-height: 1.6; color: var(--muted); }
 .l-rss-mark { flex: none; width: 56px; height: 56px; border-radius: 12px; display: grid; place-items: center; background: #EE802F; color: #fff; font-family: var(--font-head); font-weight: 900; font-size: 15px; letter-spacing: .02em; }
 @media (max-width: 760px) { .l-rss { flex-direction: column; gap: 12px; } }
+
+/* sources sheet: two tabs */
+.sheet-tabs { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--surface-2); gap: 2px; }
+.sheet-tabs button { font-family: var(--font-head); font-weight: 900; font-size: 16px; padding: 7px 14px; border-radius: 8px; color: var(--muted); }
+.sheet-tabs button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px var(--shadow-sm); }
+.tab-intro { font-size: 14px; line-height: 1.6; color: var(--muted); padding: 2px 2px 14px; }
+.tab-intro b { color: var(--text); }
+.sec-top { display: flex; align-items: center; gap: 8px; }
+.sec-top .sec-name { flex: 1; min-width: 0; }
+.sec-count { flex: none; font-size: 12px; color: var(--faint); }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.presets-label { width: 100%; font-size: 13px; color: var(--muted); }
+.preset { font-size: 13.5px; padding: 7px 12px; border-radius: 999px; border: 1.5px dashed var(--line); color: var(--text); background: none; }
+.preset:hover { border-color: var(--muted); }
+.sugg-pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.sugg-pick select { font: inherit; font-size: 14px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--chip-radius); padding: 7px 8px; }

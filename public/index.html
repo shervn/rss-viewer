@@ -33,7 +33,7 @@
   <header class="topbar">
     <div class="brand-row">
       <div class="brand">
-        <svg class="asterisk" viewBox="0 0 24 24" aria-hidden="true"><g><rect x="10.6" y="2" width="2.8" height="20" rx="1.4"/><rect x="10.6" y="2" width="2.8" height="20" rx="1.4" transform="rotate(60 12 12)"/><rect x="10.6" y="2" width="2.8" height="20" rx="1.4" transform="rotate(120 12 12)"/></g></svg>
+        <span class="asterisk" aria-hidden="true"><svg class="asterisk-glyph" viewBox="0 0 24 24"><g><rect x="10.6" y="2" width="2.8" height="20" rx="1.4"/><rect x="10.6" y="2" width="2.8" height="20" rx="1.4" transform="rotate(60 12 12)"/><rect x="10.6" y="2" width="2.8" height="20" rx="1.4" transform="rotate(120 12 12)"/></g></svg></span>
         <div class="titles">
           <h1 id="catTitle">HouRSS</h1>
           <div class="sub" id="today"></div>
@@ -83,7 +83,10 @@
   <section class="sheet" id="sheet" aria-hidden="true">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <h2>Sources</h2>
+      <div class="sheet-tabs" id="sheetTabs" role="tablist">
+        <button data-tab="sections" role="tab">Sections</button>
+        <button data-tab="sources" role="tab">Sources</button>
+      </div>
       <div class="sheet-head-actions">
         <button class="theme-toggle" id="themeBtn" aria-label="Toggle light/dark theme"></button>
         <button class="text-btn" id="sheetDone">Done</button>
