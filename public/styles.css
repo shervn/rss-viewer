@@ -162,7 +162,7 @@ h1 {
 }
 .card:not(.read):not(.seen) .meta::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text); flex: none; }
 .card.read .t { color: var(--muted); }
-.card.read .thumb, .card.read .hero-img { opacity: .6; }
+.card.read .thumb { opacity: .6; }
 body[data-seen="dim"] .card.seen { opacity: .42; }
 body[data-seen="dim"] .card.seen:active { opacity: .3; }
 
@@ -176,15 +176,6 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 @keyframes swapIn { from { opacity: .2; } }
 
 /* lead story */
-.card.hero { flex-direction: column; gap: 14px; padding-top: 16px; }
-.hero .hero-img {
-  position: relative; aspect-ratio: 16 / 9; border-radius: var(--img-radius); overflow: hidden; background: var(--surface-2);
-  box-shadow: 0 1px 3px var(--shadow-sm); transition: box-shadow .3s ease;
-}
-@media (hover: hover) { .hero:hover .hero-img { box-shadow: 0 8px 20px var(--shadow-md); } }
-.hero .hero-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-.hero .below { display: flex; flex-direction: column; gap: 7px; }
-.hero .below .t { font-size: 23px; line-height: 1.25; font-weight: 900; -webkit-line-clamp: 4; }
 
 /* day labels: the site's mint date field */
 .section-label {
@@ -198,8 +189,6 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 .skel .lines { flex: 1; display: flex; flex-direction: column; gap: 9px; }
 .skel .ln, .skel .bx { border-radius: 4px; height: 11px; background: var(--surface-2); animation: pulse 1.1s ease-in-out infinite alternate; }
 .skel .bx { width: 84px; height: 84px; border-radius: var(--img-radius); flex: none; }
-.skel.big { flex-direction: column; }
-.skel.big .bx { width: 100%; height: auto; aspect-ratio: 16 / 9; }
 @keyframes pulse { to { opacity: .45; } }
 .empty { text-align: center; color: var(--muted); padding: 72px 20px; line-height: 1.7; font-family: var(--font-ui); font-size: 15px; }
 .empty .big { display: none; }
@@ -377,7 +366,6 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 @media (min-width: 760px) {
   .card .t { font-size: 18.5px; }
   .thumb, .skel .bx { width: 120px; height: 90px; }
-  .hero .hero-img, .skel.big .bx { aspect-ratio: auto; height: 340px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

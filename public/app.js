@@ -615,7 +615,7 @@ const preferredLang = () => (state.config.translation?.native || ['en'])[0];
 // Translated sources show the English headline (done by the server) and no summary: summaries aren't translated.
 const enTitle = (item) => (wantsTr(item) && (item.tr || state.tr.get(`${targetOf(item)}|${item.title}`))) || '';
 
-function cardHtml(item, i, hero) {
+function cardHtml(item, i) {
   const feed = feedById(item.feedId);
   const title = enTitle(item) || item.title;
   const summary = wantsTr(item) ? '' : item.summary;
@@ -624,12 +624,6 @@ function cardHtml(item, i, hero) {
   const meta = `<div class="meta">${favicon(feed, item)}<span class="src">${esc(feed?.title || '')}</span><span class="dot"></span><time>${ago(item.date)}</time>${badge}</div>`;
   const cls = `card${readSet.has(item.id) ? ' read' : ''}${shownSeen.has(item.id) ? ' seen' : ''}`;
   const img = item.image ? esc(item.image) : '';
-  if (hero && img) {
-    return `<article class="${cls} hero" data-id="${item.id}" style="--i:${i}">
-      <div class="hero-img"><img src="${img}" alt="" referrerpolicy="no-referrer" onerror="this.closest('.hero').classList.remove('hero');this.parentElement.remove()"></div>
-      <div class="below">${meta}<h3 class="t" dir="auto">${esc(title)}</h3>${summary ? `<p class="s" dir="auto">${esc(summary)}</p>` : ''}</div>
-    </article>`;
-  }
   return `<article class="${cls}" data-id="${item.id}" style="--i:${Math.min(i, 12)}">
     <div class="card-body">${meta}<h3 class="t" dir="auto">${esc(title)}</h3>${summary ? `<p class="s" dir="auto">${esc(summary)}</p>` : ''}</div>
     ${img ? `<img class="thumb" src="${img}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
@@ -669,8 +663,7 @@ function renderPage(catId, quiet = false) {
   if (!page) return;
   const inner = $('.page-inner', page);
   if (!state.items) {
-    inner.innerHTML = `<div class="skel big"><div class="bx"></div><div class="lines"><div class="ln" style="width:40%"></div><div class="ln"></div><div class="ln" style="width:70%"></div></div></div>` +
-      Array.from({ length: 5 }, () => `<div class="skel"><div class="lines"><div class="ln" style="width:35%"></div><div class="ln"></div><div class="ln" style="width:80%"></div></div><div class="bx"></div></div>`).join('');
+    inner.innerHTML = Array.from({ length: 6 }, () => `<div class="skel"><div class="lines"><div class="ln" style="width:35%"></div><div class="ln"></div><div class="ln" style="width:80%"></div></div><div class="bx"></div></div>`).join('');
     return;
   }
   const all = state.items.filter((it) => it.section === catId);
@@ -717,7 +710,7 @@ function renderPage(catId, quiet = false) {
     const label = dayLabel(it.date);
     if (i > 0 && label !== last) html += `<div class="section-label">${esc(label)}</div>`;
     last = label;
-    html += cardHtml(it, i, i === 0);
+    html += cardHtml(it, i); // every card the same size: no big image on the first one
   });
   inner.innerHTML = html + sentinel + foot;
   watchMore();
