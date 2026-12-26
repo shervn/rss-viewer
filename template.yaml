@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >-
   HouRSS - serverless RSS reader with accounts: Cognito (email + password, optional Google),
-  Lambda + HTTP API, DynamoDB (shared 24h articles with embeddings, per-user config/state, permanent reactions).
+  Lambda + HTTP API, DynamoDB (shared 24h articles with embeddings, per-user config and state).
   Everything is in this one stack and its own AWS Resource Group.
 
 Parameters:
@@ -45,6 +45,10 @@ Parameters:
     Type: String
     Default: ''
     Description: Optional chat model for translation, e.g. gpt-5.4-nano. Empty = newest cheap nano model.
+  BuildSha:
+    Type: String
+    Default: ''
+    Description: Git commit the deployed code was built from (set by the workflow); shown in the app so anyone can check the source.
   GaMeasurementId:
     Type: String
     Default: ''
@@ -105,30 +109,6 @@ Resources:
         - { AttributeName: pk, KeyType: HASH }
         - { AttributeName: sk, KeyType: RANGE }
       TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
-
-  # 👍 / 👎 per user and post, plus one full copy of each post. No TTL: kept forever, retained if the stack
-  # is deleted, and backed up continuously (point-in-time recovery, 35 days).
-  ReactionsTable:
-    Type: AWS::DynamoDB::Table
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Properties:
-      BillingMode: PAY_PER_REQUEST
-      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
-      AttributeDefinitions:
-        - { AttributeName: pk, AttributeType: S }
-        - { AttributeName: sk, AttributeType: S }
-        - { AttributeName: postId, AttributeType: S }
-        - { AttributeName: userId, AttributeType: S }
-      KeySchema:
-        - { AttributeName: pk, KeyType: HASH }
-        - { AttributeName: sk, KeyType: RANGE }
-      GlobalSecondaryIndexes:
-        - IndexName: byPost # who reacted to a post, and how (only reaction items carry postId)
-          KeySchema:
-            - { AttributeName: postId, KeyType: HASH }
-            - { AttributeName: userId, KeyType: RANGE }
-          Projection: { ProjectionType: KEYS_ONLY }
 
   # ---------------------------------------------------------------- accounts
   UserPool:
@@ -240,7 +220,6 @@ Resources:
       Environment:
         Variables:
           DYNAMO_TABLE: !Ref ReaderTable
-          REACTIONS_TABLE: !Ref ReactionsTable
           COGNITO_USER_POOL_ID: !Ref UserPool
           COGNITO_CLIENT_ID: !Ref UserPoolClient
           COGNITO_DOMAIN: !If
@@ -254,13 +233,17 @@ Resources:
           ADMIN_EMAILS: !Ref AdminEmails
           GA_MEASUREMENT_ID: !Ref GaMeasurementId
           AWS_COST_STACK: !Ref AWS::StackName
+          BUILD_SHA: !Ref BuildSha
           OPENAI_API_KEY: !Ref OpenAIApiKey
           OPENAI_ADMIN_KEY: !Ref OpenAIAdminKey
           OPENAI_MODEL: !Ref OpenAIModel
           NATIVE_LANGUAGES: !Ref NativeLanguages
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref ReaderTable }
-        - DynamoDBCrudPolicy: { TableName: !Ref ReactionsTable }
+        - Statement: # "Delete my account": find the person's Cognito user by id and remove it
+            - Effect: Allow
+              Action: [cognito-idp:ListUsers, cognito-idp:AdminDeleteUser]
+              Resource: !GetAtt UserPool.Arn
         - Statement: # admin panel: this stack's AWS cost (read-only; Cost Explorer has no resource-level permissions)
             - Effect: Allow
               Action: ce:GetCostAndUsage
@@ -290,7 +273,6 @@ Resources:
       Environment:
         Variables:
           DYNAMO_TABLE: !Ref ReaderTable
-          REACTIONS_TABLE: !Ref ReactionsTable
           OPENAI_API_KEY: !Ref OpenAIApiKey
           OPENAI_MODEL: !Ref OpenAIModel
           NATIVE_LANGUAGES: !Ref NativeLanguages
@@ -424,7 +406,5 @@ Outputs:
       - !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com
   TableName:
     Value: !Ref ReaderTable
-  ReactionsTableName:
-    Value: !Ref ReactionsTable
   ResourceGroup:
     Value: !Ref ResourceGroup

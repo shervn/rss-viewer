@@ -22,33 +22,60 @@
 <main>
   <p><a href="/" style="display:inline-flex;align-items:center;gap:8px;text-decoration:none"><img src="/icon.svg" width="28" height="28" alt=""> <span class="wordmark">hourss</span></a></p>
   <h1>Privacy</h1>
-  <p class="muted">Last updated 25 December 2026.</p>
+  <p class="muted">Last updated 26 December 2026.</p>
 
-  <p>HouRSS is a small RSS reader run by Shervin Dehghani (shervn). This page says what it stores and why. Questions: <a href="mailto:shervin.dehghani@gmail.com">shervin.dehghani@gmail.com</a>.</p>
+  <p>HouRSS is a small, open-source RSS reader run by Shervin Dehghani (shervn), Munich, Germany, who is responsible for your data under the GDPR.
+    Questions or requests: <a href="mailto:shervin.dehghani@gmail.com">shervin.dehghani@gmail.com</a>.</p>
 
-  <h2>Your account</h2>
-  <p>Accounts are handled by Amazon Cognito (AWS, Frankfurt region). We keep your email address and, if you sign in with Google, the basic profile Google shares (name, email). Passwords are never seen by HouRSS: Cognito checks them.</p>
-
-  <h2>What HouRSS stores</h2>
+  <h2>The short version</h2>
   <ul>
-    <li>Your sources and sections, until you change them or delete your account.</li>
-    <li>Which articles you have seen or read: kept for 24 hours.</li>
-    <li>Your 👍 / 👎, with a copy of the article you reacted to: kept until you undo them or delete your account. They may be used to improve sorting and suggestions for you.</li>
-    <li>When you last visited and how many sources you follow, so the operator can keep costs in check.</li>
+    <li>HouRSS keeps the minimum it needs to run your reader. No ads, nothing sold or shared, no tracking unless you agree to it.</li>
+    <li>Your sources, sections and reading history are private. Nobody browses them; the operator's admin view shows only counts (how many sources, when you last visited).</li>
+    <li>Everything is stored in the EU (AWS, Frankfurt). You can download your data or delete your account in the app, any time.</li>
   </ul>
-  <p>Everything is stored in AWS (DynamoDB, Frankfurt). Articles themselves come from the public feeds you follow and are deleted 24 hours after they were published.</p>
 
-  <h2>AI processing</h2>
-  <p>Headlines and summaries of articles (not anything about you) are sent to OpenAI to sort them into sections and to translate them. OpenAI does not use API data to train its models.</p>
+  <h2>What is stored, and for how long</h2>
+  <ul>
+    <li><b>Your account</b>: your email address, and if you sign in with Google, the name Google shares. Kept until you delete your account. Passwords are handled by Amazon Cognito; HouRSS never sees them.</li>
+    <li><b>Your sources and sections</b>, and the language you read each source in. Until you change them or delete your account.</li>
+    <li><b>Which articles you've seen or opened</b>, so they can be dimmed on all your devices. 24 hours.</li>
+    <li><b>Account info for running the service</b>: when you signed up, when you last visited, how many sources and sections you have, and the OpenAI usage your visits caused. Until you delete your account (usage: 40 days).</li>
+  </ul>
+  <p>Articles themselves come from the public feeds you follow. They're shared between readers of the same feed and deleted 24 hours after they were published.</p>
+
+  <h2>Who processes data</h2>
+  <ul>
+    <li><b>Amazon Web Services</b> (EU, Frankfurt): hosting, database and sign-in (Cognito).</li>
+    <li><b>OpenAI</b>: article headlines and summaries, never anything about you, are sent to sort articles into sections and to translate them. OpenAI does not train on API data.</li>
+    <li><b>Google</b>: only if you choose "Continue with Google" (sign-in), and only if you agree to Analytics (see below).</li>
+  </ul>
 
   <h2>Analytics</h2>
-  <p>If you agree in the banner, HouRSS uses Google Analytics to count visits. It sets cookies and receives your IP address (anonymized) and browser details, but nothing about what you read. If you say no, Analytics is never loaded. To change your mind, clear this site's data in your browser.</p>
+  <p>If you agree in the banner, HouRSS uses Google Analytics to count visits. It sets cookies and receives your IP address (anonymized) and browser details, never what you read.
+    If you say no, Analytics is never loaded. You can change your choice any time in the app under <b>Sources → Privacy &amp; your data</b>; switching it off also deletes its cookies.</p>
+
+  <h2>Legal basis</h2>
+  <p>Your account, sources, sections and read state are needed to provide the service you signed up for (GDPR Art. 6(1)(b)). Analytics runs only with your consent (Art. 6(1)(a)), which you can withdraw at any time.</p>
+
+  <h2>Your rights</h2>
+  <p>You can access, correct, export and delete your data, object to processing, and complain to a data protection authority (in Bavaria: the BayLDA).
+    In the app, <b>Sources → Privacy &amp; your data</b> lets you <b>download all your data</b> as a file and <b>delete your account</b>, which erases your sources, sections, reading history and sign-in account immediately.
+    For anything else, email the address above.</p>
+
+  <h2>Honest about access</h2>
+  <p>HouRSS's code is open source, so you can see exactly what it stores and that it doesn't share or sell anything. The operator's AWS account could technically access the database;
+    it isn't browsed, and the admin view deliberately shows only counts. If you'd rather not trust anyone with your list of sources, you can run your own copy: the code and deploy guide are on
+    <a href="https://github.com/shervn/rss-viewer">GitHub</a>.</p>
+  <p id="build" class="muted"></p>
+  <script>
+    fetch('/api/auth/info').then((r) => r.json()).then((i) => {
+      if (i.build) document.getElementById('build').innerHTML = 'This site runs commit <a href="https://github.com/shervn/rss-viewer/tree/' + i.build + '">' + i.build.slice(0, 7) +
+        '</a>, built and deployed in public by <a href="https://github.com/shervn/rss-viewer/actions">GitHub Actions</a> from that exact source.';
+    }).catch(() => {});
+  </script>
 
   <h2>Other services</h2>
   <p>Source icons come from Google's favicon service, which sees the domains of your sources. Fonts come from Google Fonts.</p>
-
-  <h2>Deleting your data</h2>
-  <p>Email us from the address you signed up with and we delete your account and everything stored for it.</p>
 </main>
 </body>
 </html>

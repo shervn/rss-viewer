@@ -10,7 +10,6 @@ All of the stack's resources are collected in one **AWS Resource Group** with th
 | App and API | **Lambda** behind an **API Gateway HTTP API** (throttled at 50 requests/s) |
 | Hourly refresh of every followed source | A second **Lambda**, run by an **EventBridge Scheduler** schedule (`rate(1 hour)`) |
 | Articles of the last 24h with embeddings and translations; per-user sources, sections, seen/read, account info | **DynamoDB** table, on-demand; articles and caches expire by themselves |
-| 👍 / 👎 per user and post, with one copy of each post | A second **DynamoDB** table, kept forever, with point-in-time recovery and an index `byPost` |
 | Logs | **CloudWatch Logs**, 14 days |
 | Custom domain (optional) | **ACM** certificates and **Route 53** records |
 
@@ -101,9 +100,9 @@ A Google sign-in and an email sign-up with the same address are two separate acc
 
 ## Notes
 
-- **Updating:** push to `main`. Data is kept. Both tables and the user pool are `Retain`, so they even survive deleting the stack.
+- **Updating:** push to `main`. Data is kept. The table and the user pool are `Retain`, so they even survive deleting the stack.
 - **Updating the deploy role:** if `aws/github-deploy-role.yaml` changed, run the command from step 1 again before pushing.
 - **Logs:** CloudWatch → `/aws/lambda/<stack>-reader` (app) and `/aws/lambda/<stack>-hourly` (each hourly run logs a one-line report: users, sources, new, embedded, translated).
 - **Run the hourly refresh now:** `aws lambda invoke --function-name <the stack's HourlyFunction> out.json`.
-- **Removing everything:** delete the stacks `<stack>`, `<stack>-github-oidc` and `<stack>-auth-cert` (us-east-1), then the two DynamoDB tables and the Cognito user pool by hand.
+- **Removing everything:** delete the stacks `<stack>`, `<stack>-github-oidc` and `<stack>-auth-cert` (us-east-1), then the DynamoDB table and the Cognito user pool by hand.
 - **Seeing what gets uploaded:** `npm run build:aws`, then look in `.aws-build/`.

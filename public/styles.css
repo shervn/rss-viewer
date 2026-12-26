@@ -385,28 +385,12 @@ body[data-seen="dim"] .card.seen:active { opacity: .3; }
 /* The asterisk keeps its slow spin, as on shervn.com */
 @media (prefers-reduced-motion: reduce) { .asterisk { animation: rotation 20s linear infinite !important; } }
 
-/* 👍 / 👎: muted icons; the chosen one becomes a pastel chip (mint = like, dusty rose = dislike) */
-.react { display: flex; gap: 6px; margin-top: 4px; }
-.react button {
-  width: 32px; height: 28px; border-radius: var(--chip-radius); display: grid; place-items: center;
-  color: var(--faint); transition: background-color .2s, color .2s, transform .15s ease-out;
-}
-.react button svg { width: 17px; height: 17px; }
-.react button:active { transform: scale(.88); }
-@media (hover: hover) { .react button:hover { color: var(--text); background: var(--control-hover); } }
-.react button[data-r="up"].on { background: var(--color-bg-song); color: var(--color-text-dark); }
-.react button[data-r="down"].on { background: #e6c9d1; color: var(--color-text-dark); }
-.react button.on svg { fill: currentColor; fill-opacity: .18; }
-.article .react { margin-top: 12px; }
-.article .react button { width: 38px; height: 32px; }
-.article .react button svg { width: 19px; height: 19px; }
-
 /* Tab/arrow-key jumps: the pastel chip glides instead of jumping (swipes follow the finger). */
 .tab-indicator.glide { transition: transform .26s cubic-bezier(.2, .8, .2, 1), width .26s cubic-bezier(.2, .8, .2, 1), background-color .26s; }
 
 /* Focus rings only for keyboard use (never left behind after a mouse click). */
 :focus:not(:focus-visible) { outline: none; }
-.tab:focus-visible, .icon-btn:focus-visible, .react button:focus-visible,
+.tab:focus-visible, .icon-btn:focus-visible,
 .seg button:focus-visible, .btn:focus-visible, .text-btn:focus-visible, .theme-toggle:focus-visible {
   outline: 2px solid var(--color-bg-band); outline-offset: 2px;
 }
@@ -560,3 +544,14 @@ body.signed-out .topbar, body.signed-out .pager { visibility: hidden; }
 .welcome .step span:not(.l-num) { color: var(--muted); font-size: 14.5px; line-height: 1.55; }
 .welcome .step:nth-of-type(2) .l-num { background: var(--color-bg-band); }
 .welcome .btn { margin-top: 8px; width: 100%; padding: 12px; }
+
+/* privacy & your data */
+.privacy summary { cursor: pointer; list-style: none; padding: 12px 14px; font-family: var(--font-head); font-weight: 700; font-size: 16px; }
+.privacy summary::-webkit-details-marker { display: none; }
+.priv-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.priv-row b { color: var(--text); }
+.priv-links { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 12px 14px; font-size: 14px; }
+.priv-links a, .priv-links .linkish { color: var(--text); text-decoration: underline; text-underline-offset: 2px; font-size: 14px; }
+.priv-links .danger { color: #d0453f; }
+.del-form { display: flex; flex-direction: column; gap: 10px; padding: 0 14px 14px; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.danger-btn { background: #d0453f; color: #fff; }

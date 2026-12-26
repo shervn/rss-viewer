@@ -81,7 +81,7 @@ jobs:
 
       - name: Deploy
         run: |
-          params=("OpenAIApiKey=$OPENAI_API_KEY" "SessionSecret=$SESSION_SECRET")
+          params=("OpenAIApiKey=$OPENAI_API_KEY" "SessionSecret=$SESSION_SECRET" "BuildSha=$GITHUB_SHA")
           if [ -n "$ALLOWED_EMAILS" ]; then params+=("AllowedEmails=$ALLOWED_EMAILS"); fi
           if [ -n "$ADMIN_EMAILS" ]; then params+=("AdminEmails=$ADMIN_EMAILS"); fi
           if [ -n "$GA_MEASUREMENT_ID" ]; then params+=("GaMeasurementId=$GA_MEASUREMENT_ID"); fi

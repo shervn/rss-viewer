@@ -1,6 +1,6 @@
 // HouRSS — mobile-first RSS client. Sections are horizontal pages (swipe to switch); the server puts every
 // article of the last 24h into one of them (the nearest by embedding). Each account has its own sources,
-// sections, seen/read state and reactions.
+// sections and seen/read state.
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -93,58 +93,10 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-/* ------------------------------ 👍 / 👎 reactions ------------------------------ */
-// Stored server-side forever (with an article snapshot), so they can be used later.
-state.reactions = new Map(); // article id -> 'up' | 'down'
-const THUMB_UP = '<svg viewBox="0 0 24 24"><path d="M7 10v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3z"/><path d="M7 10l4.2-7.4a1.9 1.9 0 0 1 3.5 1.3L14 9h5.3a2 2 0 0 1 2 2.4l-1.5 7.5a2.5 2.5 0 0 1-2.4 2.1H7"/></svg>';
-const THUMB_DOWN = '<svg viewBox="0 0 24 24"><path d="M17 14V3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3z"/><path d="M17 14l-4.2 7.4a1.9 1.9 0 0 1-3.5-1.3L10 15H4.7a2 2 0 0 1-2-2.4l1.5-7.5A2.5 2.5 0 0 1 6.6 3H17"/></svg>';
-
-function reactHtml(id) {
-  const v = state.reactions.get(id);
-  const btn = (r, icon, label) =>
-    `<button data-r="${r}" class="${v === r ? 'on' : ''}" aria-pressed="${v === r}" aria-label="${label}" title="${label}">${icon}</button>`;
-  return `<div class="react" data-id="${id}">${btn('up', THUMB_UP, 'Like')}${btn('down', THUMB_DOWN, 'Dislike')}</div>`;
-}
-function syncReactionButtons(id) {
-  const v = state.reactions.get(id);
-  document.querySelectorAll(`.react[data-id="${id}"] button`).forEach((b) => {
-    b.classList.toggle('on', b.dataset.r === v);
-    b.setAttribute('aria-pressed', b.dataset.r === v);
-  });
-}
 function findItem(id) {
   if (current?.item.id === id) return current.item;
   return state.items?.find((x) => x.id === id);
 }
-async function toggleReaction(item, r) {
-  if (!item) return;
-  const before = state.reactions.get(item.id);
-  const next = before === r ? null : r; // tap again to remove, tap the other to switch
-  next ? state.reactions.set(item.id, next) : state.reactions.delete(item.id);
-  syncReactionButtons(item.id);
-  const feed = feedById(item.feedId);
-  const section = views().find((v) => v.id === item.section)?.name;
-  try {
-    await api('/api/reactions', {
-      method: 'POST',
-      body: JSON.stringify({
-        id: item.id, value: next,
-        article: { title: item.title, link: item.link, image: item.image, feedId: item.feedId, feed: feed?.title, section, date: item.date },
-      }),
-    });
-  } catch (e) {
-    before ? state.reactions.set(item.id, before) : state.reactions.delete(item.id); // undo on failure
-    syncReactionButtons(item.id);
-    toast(`Couldn't save reaction: ${e.message}`);
-  }
-}
-async function loadReactions() {
-  try {
-    const { reactions = [] } = await api('/api/reactions');
-    state.reactions = new Map(reactions.map((r) => [r.id, r.v]));
-  } catch {}
-}
-
 /* ------------------------------ login ------------------------------ */
 // Sign in, create an account, confirm it with the emailed code, or reset a forgotten password.
 // Google goes through /auth/google (a full-page redirect to Google and back).
@@ -170,6 +122,8 @@ const WHY = [
   ['Your topics, not a feed algorithm', 'You name a few sections, like <i>Iran</i>, <i>AI research</i> or <i>Munich</i>. Every article lands in the one it fits best, whichever outlet wrote it.'],
   ['Every language', 'Follow sources in Persian, German or anything else, and read each one in the language you choose, with the original one tap away.'],
   ['The open web', 'Plain RSS: any site with a feed, your own list, OPML in and out. No ads, no tracking, no engagement tricks.'],
+  ['Calm by design', 'Unlike other readers and every social feed, HouRSS is simple on purpose: no recommendations, streaks, notifications or unread counters. It is built to make reading the news as little engaging as possible: you come, you read, you leave.'],
+  ['Private', 'Your sources, sections and reading are yours. Nobody browses them, nothing is sold or shared, and there are no ads. Data stays in the EU; download it or delete your account any time.'],
 ];
 const HOW = [
   ['Add your sources', 'Paste a site or feed link, import an OPML file from another reader, or tap from a list of good suggestions.'],
@@ -212,6 +166,7 @@ function landingHtml() {
     <footer class="foot">
       <p>${WORDMARK} · a reader you can finish</p>
       <p><a href="/privacy.html">Privacy</a> · <a href="https://github.com/shervn/rss-viewer" target="_blank" rel="noopener">Open source on GitHub</a> · © shervn</p>
+      <p class="build"></p>
     </footer>
   </div>`;
 }
@@ -672,11 +627,11 @@ function cardHtml(item, i, hero) {
   if (hero && img) {
     return `<article class="${cls} hero" data-id="${item.id}" style="--i:${i}">
       <div class="hero-img"><img src="${img}" alt="" referrerpolicy="no-referrer" onerror="this.closest('.hero').classList.remove('hero');this.parentElement.remove()"></div>
-      <div class="below">${meta}<h3 class="t" dir="auto">${esc(title)}</h3>${summary ? `<p class="s" dir="auto">${esc(summary)}</p>` : ''}${reactHtml(item.id)}</div>
+      <div class="below">${meta}<h3 class="t" dir="auto">${esc(title)}</h3>${summary ? `<p class="s" dir="auto">${esc(summary)}</p>` : ''}</div>
     </article>`;
   }
   return `<article class="${cls}" data-id="${item.id}" style="--i:${Math.min(i, 12)}">
-    <div class="card-body">${meta}<h3 class="t" dir="auto">${esc(title)}</h3>${summary ? `<p class="s" dir="auto">${esc(summary)}</p>` : ''}${reactHtml(item.id)}</div>
+    <div class="card-body">${meta}<h3 class="t" dir="auto">${esc(title)}</h3>${summary ? `<p class="s" dir="auto">${esc(summary)}</p>` : ''}</div>
     ${img ? `<img class="thumb" src="${img}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
   </article>`;
 }
@@ -694,8 +649,13 @@ function dayLabel(ts) {
 const FOOTER = `<footer class="foot">
   <p><b>HouRSS</b> is an RSS reader you can finish. It keeps only the last 24 hours, refreshes every hour, and files every article into a few sections of your own.
     No endless feed: once you've read what's here, you're done.</p>
-  <p>© shervn · <a href="https://github.com/shervn/rss-viewer" target="_blank" rel="noopener">Open source on GitHub</a> · MIT</p>
+  <p>© shervn · <a href="/privacy.html" target="_blank" rel="noopener">Privacy &amp; data</a> · <a href="https://github.com/shervn/rss-viewer" target="_blank" rel="noopener">Open source on GitHub</a> · MIT</p>
+  <p class="build"></p>
 </footer>`;
+// The live site names the exact commit it runs, linked to its source, so anyone can check what the code does.
+const buildHtml = (b) => (b ? `Running <a href="https://github.com/shervn/rss-viewer/tree/${b}" target="_blank" rel="noopener">${b.slice(0, 7)}</a>, built in public by <a href="https://github.com/shervn/rss-viewer/actions" target="_blank" rel="noopener">GitHub Actions</a>` : '');
+const fillBuild = () => document.querySelectorAll('.foot .build').forEach((el) => { if (authInfo?.build && !el.innerHTML) el.innerHTML = buildHtml(authInfo.build); });
+new MutationObserver(fillBuild).observe(document.body, { childList: true, subtree: true });
 
 function statusHtml() {
   const n = state.pending, s = n > 1 ? 's' : '';
@@ -815,8 +775,6 @@ $('#seenBtn').onclick = () => setSeenMode(SEEN_MODES[state.seenMode].next);
 syncSeenBtn();
 
 pager.addEventListener('click', (e) => {
-  const rb = e.target.closest('.react button');
-  if (rb) return toggleReaction(findItem(rb.closest('.react').dataset.id), rb.dataset.r);
   const seenMode = e.target.closest('[data-seen-mode]');
   if (seenMode) return setSeenMode(seenMode.dataset.seenMode);
   if (e.target.closest('[data-open-sections]')) return openSheet('sections');
@@ -882,7 +840,6 @@ function renderArticle() {
       <div class="a-meta">${favicon(feed, item)}<span class="src">${esc(feed?.title || '')}</span><span class="when">${esc(date)}</span></div>
       <h2 class="a-title" dir="auto">${esc(title)}</h2>
       ${item.author ? `<div class="a-byline">By ${esc(item.author)}</div>` : ''}
-      ${reactHtml(item.id)}
     </div>
     ${current.content == null ? `<div class="a-note busy">${SPIN}Loading…</div>`
       : en && !current.translated ? `<div class="a-note busy">${SPIN}Translating to ${esc(langName(to))}…</div>` : ''}
@@ -924,8 +881,6 @@ async function translateArticle() {
 }
 
 $('#article').addEventListener('click', (e) => {
-  const rb = e.target.closest('.react button');
-  if (rb && current) toggleReaction(current.item, rb.dataset.r);
   if (e.target.closest('[data-orig]') && current) { current.mode = 'orig'; renderArticle(); }
 });
 
@@ -1251,7 +1206,44 @@ function renderSheet() {
         <li>Only the last 24 hours are kept, so once you've gone through your sections, you're done.</li>
       </ol>
     </details>
+    ${privacyHtml()}
     ${state.config.accounts ? `<div class="hint" style="padding-top:14px">Signed in as <b>${esc(state.config.user?.email || '')}</b></div><button class="btn ghost" id="logoutBtn" style="width:100%;margin-top:6px">Log out</button>` : ''}`;
+}
+
+// GDPR: what's stored, your Analytics choice, and your rights to get or erase your data.
+let deleting = false;
+function analyticsChoice() { try { return localStorage.getItem('analytics'); } catch { return null; } }
+function privacyHtml() {
+  const ga = !!authInfo?.ga, on = analyticsChoice() === 'yes';
+  return `<details class="group privacy" id="privacyBox">
+    <summary>Privacy &amp; your data</summary>
+    <div class="note">
+      <b>What HouRSS keeps about you:</b> your email (to sign in), your sources and sections, which articles you've seen (24 hours),
+      and when you last visited. Nobody browses your sources or reading: the admin view shows only counts. Nothing is sold or shared, and there are no ads.
+      Articles' headlines (never anything about you) are sent to OpenAI for sorting and translation. Stored in the EU (AWS Frankfurt).
+    </div>
+    ${ga ? `<label class="priv-row"><span><b>Count my visits</b> with Google Analytics (cookies; nothing you read is sent)</span>
+      <span class="switch"><input type="checkbox" data-act="analytics" ${on ? 'checked' : ''}><span></span></span></label>` : ''}
+    <div class="priv-links">
+      <a href="/privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+      <a href="/api/me/data" download>Download my data</a>
+      ${state.config.accounts ? '<button class="linkish danger" data-act="delacct">Delete my account</button>' : ''}
+    </div>
+    ${deleting ? `<form class="del-form" id="delForm">
+      <div>This permanently deletes your account, sources, sections and reading history. It can't be undone.</div>
+      <input class="field" name="confirm" placeholder="Type DELETE to confirm" autocomplete="off" autocapitalize="characters">
+      <div class="btn-row"><button class="btn ghost" type="button" data-act="delcancel">Cancel</button><button class="btn danger-btn" type="submit">Delete forever</button></div>
+    </form>` : ''}
+  </details>`;
+}
+function clearAnalyticsCookies() {
+  for (const c of document.cookie.split(';')) {
+    const name = c.split('=')[0].trim();
+    if (!/^_ga/.test(name)) continue;
+    for (const domain of ['', location.hostname, '.' + location.hostname.split('.').slice(-2).join('.')]) {
+      document.cookie = `${name}=; Max-Age=0; path=/${domain ? `; domain=${domain}` : ''}`;
+    }
+  }
 }
 
 $('#sheetBody').addEventListener('click', async (e) => {
@@ -1271,6 +1263,13 @@ $('#sheetBody').addEventListener('click', async (e) => {
   }
   const go = e.target.closest('[data-goto]');
   if (go) return setSheetTab(go.dataset.goto);
+  const pa = e.target.closest('[data-act="delacct"], [data-act="delcancel"]');
+  if (pa) {
+    deleting = pa.dataset.act === 'delacct';
+    renderSheet(); $('#privacyBox').open = true;
+    if (deleting) { $('#delForm input').focus(); $('#delForm').scrollIntoView({ block: 'center' }); }
+    return;
+  }
   const btn = e.target.closest('button[data-act]');
   if (!btn) return;
   const act = btn.dataset.act;
@@ -1333,6 +1332,13 @@ $('#sheetBody').addEventListener('change', async (e) => {
     }
     return;
   }
+  if (el.dataset.act === 'analytics') {
+    try { localStorage.setItem('analytics', el.checked ? 'yes' : 'no'); } catch {}
+    if (el.checked) { toast('Thanks. Visits will be counted from the next page load.'); return; }
+    clearAnalyticsCookies();
+    toast('Analytics is off, and its cookies are deleted.');
+    return;
+  }
   if (el.dataset.act === 'suggsel') { suggTab = Number(el.value); const y = $('#sheetBody').scrollTop; renderSheet(); $('#sheetBody').scrollTop = y; return; }
   if (el.dataset.act === 'to') { const f = draft.feeds[Number(el.closest('[data-fi]').dataset.fi)]; f.to = el.value; delete f.translate; }
   if (el.dataset.act === 'url') {
@@ -1353,6 +1359,16 @@ $('#sheetBody').addEventListener('change', async (e) => {
 });
 $('#sheetBody').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (e.target.id === 'delForm') {
+    const confirm = e.target.confirm.value.trim().toUpperCase();
+    if (confirm !== 'DELETE') { toast('Type DELETE to confirm'); return; }
+    try {
+      await api('/api/me/delete', { method: 'POST', body: JSON.stringify({ confirm }) });
+      forgetDevice(); try { localStorage.clear(); } catch {}
+      location.replace('/?login_error=' + encodeURIComponent('Your account and all its data are deleted.'));
+    } catch (err) { toast(`Couldn't delete: ${err.message}`); }
+    return;
+  }
   const form = e.target, btn = $('button', form);
   const url = form.url.value.trim();
   btn.disabled = true; btn.textContent = 'Checking feed…';
@@ -1427,7 +1443,7 @@ narrow.addEventListener('change', () => { showDate(); measureHeader(); });
     checkUser(state.config);
     syncAdminBtn();
     cache.set('config', state.config);
-    const [synced] = await Promise.all([pullState(), loadReactions()]); // other devices' seen/read + reactions
+    const synced = await pullState(); // other devices' seen/read
     synced.forEach((id) => shownSeen.add(id)); // only those: what you're seeing right now doesn't dim yet
     const stored = await storedReq;
     if (stored?.items) { mergeFirstPages(stored); Object.assign(state, { pending: 0, time: Date.now() }); }
@@ -1451,6 +1467,7 @@ setInterval(() => { // keep relative times fresh
 // no article data: page views of the app and the landing page.
 (async () => {
   authInfo ||= await fetch('/api/auth/info').then((r) => r.json()).catch(() => ({}));
+  fillBuild();
   const id = authInfo.ga;
   if (!id) return;
   const load = () => {

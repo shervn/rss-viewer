@@ -4,7 +4,9 @@
 
 HouRSS is an RSS reader you can finish. Every hour it fetches your sources, files every new article into one of *your* sections (say *Iran*, *AI research*, *Munich*), and translates the sources you want to read in another language. It keeps only the last 24 hours, so once you've gone through your sections, you're done for the day.
 
-Anyone can sign up (email + password, or Google). Each account has its own sources, sections, read state and 👍/👎. It runs serverless on AWS (Lambda, DynamoDB, Cognito) for a few dollars a month, or locally with `npm start` as a single user without login.
+Unlike other readers, and unlike every social feed, it's deliberately simple: no recommendations, streaks, notifications or unread counters, nothing designed to keep you scrolling. It's built around the reader, to make reading the news as little engaging as possible: you come, you read, you leave.
+
+Anyone can sign up (email + password, or Google). Each account has its own sources, sections and read state, and they stay private: nobody browses them, nothing is sold or shared. It runs serverless on AWS (Lambda, DynamoDB, Cognito) for a few dollars a month, or locally with `npm start` as a single user without login.
 
 <p>
   <img src="docs/screenshots/phone-light.png" width="250" alt="A section on a phone, light theme">
@@ -21,7 +23,6 @@ Anyone can sign up (email + password, or Google). Each account has its own sourc
 - **Your sections.** The sheet has two tabs, *Sections* (the pages you swipe between, with today's article count each) and *Sources* (where articles come from). Name sections and add a few words each, or tap one of ten ready-made ones. Each article lands in the one section it fits best, by topic rather than by outlet.
 - **Your language, per source.** When you add a source you choose what to read it in: as published, English, Deutsch, فارسی, Français and a dozen more. *Automatic* picks your language when the feed is in another one. Every translated article has an **Original** button.
 - **Read state.** Articles you opened or scrolled past can be dimmed, hidden or shown (the "Read:" pill), synced across your devices.
-- **👍 / 👎** per article, kept permanently; tap again to undo.
 - **Made for reading:** a clean reader view, right-to-left text, light and dark themes, swipe between sections, installable as an app (PWA). No refresh button, bounce or pull-to-refresh: the hourly refresh keeps it current, and the app checks for news when you open it or come back to it.
 
 **Sources**
@@ -31,7 +32,9 @@ Anyone can sign up (email + password, or Google). Each account has its own sourc
 **Accounts and running it**
 - Sign up with email (confirmed by a code) or Google; reset a forgotten password; optionally limit who may join (`ALLOWED_EMAILS`).
 - **Admin panel** for `ADMIN_EMAILS`: a shield icon opens accounts, weekly actives, each account's sources and last visit, the OpenAI cost per account, and the AWS cost of the stack by service (Cost Explorer, by the `aws:cloudformation:stack-name` cost allocation tag).
-- **Private by default:** everything needs an account, sessions are signed cookies, and Cognito tokens and the OpenAI key never reach the browser. Feed links can only point to public addresses.
+- **Private by default:** your sources, sections and reading history are never browsed (the admin view shows only counts), sold or shared. Everything needs an account, sessions are signed cookies, and Cognito tokens and the OpenAI key never reach the browser. Data stays in the EU (AWS Frankfurt).
+- **Your data, your call (GDPR):** *Privacy & your data* in the app shows what's stored, lets you switch Analytics on or off, **download all your data** as a file, and **delete your account** with everything in it. See `public/privacy.html`.
+- **Verifiable:** the footer names the exact commit the live site runs, linked to its source, built and deployed in public by GitHub Actions.
 - **Analytics only with consent:** with `GA_MEASUREMENT_ID` set, Google Analytics loads only after a visitor agrees. See `public/privacy.html`.
 
 ## How it works
@@ -49,11 +52,10 @@ What's stored (DynamoDB, or JSON files locally):
 
 | Data | Kept |
 |---|---|
-| Your sources and sections, account info (email, last visit) | until changed |
+| Your sources and sections, account info (email, last visit, counts) | until you change them or delete your account |
 | Articles of the last 24 hours: headline, summary, image, embedding, translated headlines | 24 hours after publishing |
 | Translated article bodies; your seen/read ids | 24 hours |
 | OpenAI token counts, in total and per account | 40 days |
-| 👍 / 👎 per account, with one copy of each article (body and embedding included) | permanently |
 
 ## Run it locally
 
@@ -96,7 +98,7 @@ Locally in `.env`; for the deploy, as GitHub repository secrets (see [DEPLOY.md]
 
 | Path | |
 |---|---|
-| `lib/app.js` | All app logic: feeds, embeddings and sections, translation, sources, reactions, admin. Platform-neutral: plain request in, plain response out. |
+| `lib/app.js` | All app logic: feeds, embeddings and sections, translation, sources, data export and deletion, admin. Platform-neutral: plain request in, plain response out. |
 | `lib/auth.js` | Accounts: Cognito email/password and Google (OAuth + PKCE), signed session cookies. |
 | `lib/storage-dynamo.js`, `lib/storage-file.js` | The same storage interface on DynamoDB (AWS) or JSON files (local). |
 | `server.js`, `lambda.js` | Entry points: `node:http` locally (with an hourly timer); AWS Lambda (`handler` for the API, `hourly` for the schedule). |
